@@ -56,12 +56,20 @@ python tools/serial-command.py COM6 settings
 | `stop` | 記録を止める。PC の時計を送り、その間の基板の時計のずれを補正する |
 | `save` | 記録を受け取り、CSV に保存する（下の「記録の操作」） |
 | `clear` | 記録を消去する（確認する。`--yes` で確認を省く） |
+| `set <名前> <値>` | 設定を 1 つ変えて保存する（明るさ、表示モード、固定色の色など。名前の一覧は [firmware/esp32c3-bmp581/README.md](../firmware/esp32c3-bmp581/README.md) の「シリアルからの操作」）。`set` だけなら今の設定を表示する。値に空白を含めるときは `"..."` で囲む |
+| `defaults` | 設定を既定値に戻す |
 | `help` | コマンドの一覧を出す |
 
 コマンドは、続けて書くと順に送ります。たとえば、`short short` は、モードの番号を見せてから、次のモードへ進めます（2 回目は、番号を見せている間に届くように、`--wait 1` などで待ち時間を短くします）。
 
 ```bash
 python tools/serial-command.py COM6 short short --wait 1
+```
+
+設定は、`set` で変えられます。続けて書くと、順に送ります（例: 固定色モードにして、白・明度 100 %、明るさの最大値 255）。
+
+```bash
+python tools/serial-command.py COM6 set mode 4 set sat 0 set val 100 set bright 255 --wait 1
 ```
 
 設定や記録の状態は、`status` でまとめて見られます。

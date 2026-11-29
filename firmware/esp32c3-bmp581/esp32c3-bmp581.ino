@@ -413,27 +413,143 @@ static void serialRecStart(char *args[3])
 //   clear    : 記録を消去する
 //   dump     : 記録を /log.bin と同じ形で送る (serialDump。PC で CSV に戻す: tools/serial-command.py)
 //   batsim <mV> : 試験用。電池電圧の代わりに、この値を使う (0 でやめる)。電池切れの動作を確かめる
+//   set <名前> <値> : 設定を 1 つ変えて保存する (設定ページの代わり。serialSet)。set だけなら一覧
+//   defaults : 設定を既定値に戻して保存する (設定ページの「初期値に戻す」と同じ)
 //   help     : コマンドの一覧
+//
+// 設定の名前 (set)。値はすぐに表示に反映し、保存する (記録中でも変えられる。記録は止まらない)
+//   bright  明るさの最大値 0〜255          mode   表示モード 1〜4
+//   hue     固定色の色相 0〜359             sat    固定色の彩度 0〜100 (0 = 白)
+//   val     固定色の明度 0〜100             vmod   固定色の明度への気圧の反映 0〜100
+//   limit, range, hpf, trail  カスタムの感度 (settings.h)
+//   sound   音色 0〜2                       spitch 音の高さ 0〜3
+//   name    装置の名前 (空なら初期値)
+//   role    役割 0〜2 (単体・送信・ハブ)     group  グループ番号 1〜255
+//   hubch   ハブのチャンネル 1〜13          ssid, pass  ハブの接続先の Wi-Fi
+//   (role、hubch、ssid、pass は、再起動すると有効になる)
+struct SerialSetKey {
+    const char *name;
+    int32_t    *value;      // 数値の設定。文字列の設定は nullptr
+    bool        reboot;     // 再起動すると有効になる
+};
+
+static const SerialSetKey SERIAL_SET_KEYS[] = {
+    { "bright", &g_set.brightness,     false },
+    { "mode",   &g_set.mode,           false },     // 1〜4 で受け取る (内部は 0〜3)
+    { "hue",    &g_set.hue,            false },
+    { "sat",    &g_set.sat,            false },
+    { "val",    &g_set.val,            false },
+    { "vmod",   &g_set.valMod,         false },
+    { "limit",  &g_set.deltaLimit,     false },
+    { "range",  &g_set.deltaRange,     false },
+    { "hpf",    &g_set.hpfShift,       false },
+    { "trail",  &g_set.trailStepTicks, false },
+    { "sound",  &g_set.sound,          false },
+    { "spitch", &g_set.soundPitch,     false },
+    { "role",   &g_set.role,           true  },
+    { "group",  &g_set.group,          false },
+    { "hubch",  &g_set.hubChannel,     true  },
+    { "name",   nullptr,               false },
+    { "ssid",   nullptr,               true  },
+    { "pass",   nullptr,               true  },
+};
+
+static void printSettingsLine()
+{
+    Serial.printf("# settings: bright=%ld mode=%ld hue=%ld sat=%ld val=%ld vmod=%ld"
+                  " limit=%ld range=%ld hpf=%ld trail=%ld sound=%ld spitch=%ld"
+                  " role=%ld group=%ld hubch=%ld name=%s ssid=\"%s\" pass=%s\n",
+                  (long)g_set.brightness, (long)g_set.mode + 1, (long)g_set.hue, (long)g_set.sat,
+                  (long)g_set.val, (long)g_set.valMod, (long)g_set.deltaLimit, (long)g_set.deltaRange,
+                  (long)g_set.hpfShift, (long)g_set.trailStepTicks, (long)g_set.sound,
+                  (long)g_set.soundPitch, (long)g_set.role, (long)g_set.group, (long)g_set.hubChannel,
+                  settingsNodeName().c_str(), g_set.wifiSsid, g_set.wifiPass[0] ? "(set)" : "(empty)");
+}
+
+// set <名前> <値>。値は、範囲に収めてから保存する (設定ページの「保存」と同じ)。
+// 文字列 (name、ssid、pass) は、行の残り全部を値にする (空白を含められる。大文字・小文字もそのまま)
+static void serialSet(char *key, char *value)
+{
+    if (!key) {
+        printSettingsLine();
+        return;
+    }
+    for (char *k = key; *k; k++) *k = (char)tolower(*k);
+    const SerialSetKey *e = nullptr;
+    for (const SerialSetKey &k : SERIAL_SET_KEYS) {
+        if (strcmp(k.name, key) == 0) { e = &k; break; }
+    }
+    if (!e) {
+        Serial.printf("# set: error unknown key %s\n", key);
+        return;
+    }
+    // 前後の空白を除く
+    if (!value) value = (char *)"";
+    while (*value == ' ' || *value == '\t') value++;
+    for (size_t n = strlen(value); n > 0 && (value[n - 1] == ' ' || value[n - 1] == '\t'); n--) value[n - 1] = '\0';
+
+    const int32_t oldMode = g_set.mode;
+    if (e->value) {
+        char *end = nullptr;
+        const long v = strtol(value, &end, 10);
+        if (*value == '\0' || (end && *end != '\0')) {
+            Serial.printf("# set: error %s needs a number\n", key);
+            return;
+        }
+        *e->value = (e->value == &g_set.mode) ? (int32_t)(v - 1) : (int32_t)v;
+    } else if (strcmp(key, "name") == 0) {
+        settingsCopyName(g_set.nodeName, strcmp(value, settingsDefaultNodeName().c_str()) == 0 ? "" : value,
+                         NODE_NAME_MAX);
+    } else if (strcmp(key, "ssid") == 0) {
+        strlcpy(g_set.wifiSsid, value, sizeof(g_set.wifiSsid));
+    } else {
+        strlcpy(g_set.wifiPass, value, sizeof(g_set.wifiPass));
+    }
+    settingsClamp();
+    settingsSave();
+    if (g_set.mode != oldMode) {
+        settingsSaveMode();
+        Serial.printf("# mode -> %ld (%s) [serial]\n", (long)g_set.mode + 1, modeName((uint8_t)g_set.mode));
+    }
+    if ((e->value == &g_set.sound || e->value == &g_set.soundPitch) && g_set.sound != SOUND_OFF) {
+        soundRequestPreview();      // 設定ページと同じく、試しに鳴らす
+    }
+    Serial.printf("# set: ok %s%s\n", key, e->reboot ? " (takes effect after restart)" : "");
+    printSettingsLine();
+}
+
 static void handleSerialCommand()
 {
-    static char    line[64];
+    // 大文字・小文字は、コマンドと set の名前だけ区別しない (装置の名前や Wi-Fi のパスワードは、そのまま)
+    static char    line[160];
     static uint8_t len = 0;
     while (Serial.available() > 0) {
         const int c = Serial.read();
         if (c < 0) break;
         if (c != '\r' && c != '\n') {
-            if (len < sizeof(line) - 1) line[len++] = (char)tolower(c);
+            if (len < sizeof(line) - 1) line[len++] = (char)c;
             continue;
         }
         if (len == 0) continue;
         line[len] = '\0';
         len = 0;
+        char *cmd = strtok(line, " \t");
+        if (!cmd) continue;
+        for (char *k = cmd; *k; k++) *k = (char)tolower(*k);
+        if (strcmp(cmd, "set") == 0) {
+            char *key = strtok(nullptr, " \t");
+            serialSet(key, key ? strtok(nullptr, "") : nullptr);
+            continue;
+        }
         // コマンドと引数に分ける (引数は 3 個まで)
         char *args[3] = { nullptr, nullptr, nullptr };
-        char *cmd = strtok(line, " \t");
         for (uint8_t i = 0; i < 3; i++) args[i] = strtok(nullptr, " \t");
-        if (!cmd) continue;
-        if (strcmp(cmd, "start") == 0) {
+        if (strcmp(cmd, "defaults") == 0) {
+            settingsReset();
+            settingsClamp();
+            Serial.println(F("# set: ok defaults"));
+            printSettingsLine();
+        } else if (strcmp(cmd, "start") == 0) {
             serialRecStart(args);
         } else if (strcmp(cmd, "stop") == 0) {
             // スマホの代わりに、PC の時計を受け取る (基板の時計のずれを補正する)。なければ補正しない
@@ -468,7 +584,7 @@ static void handleSerialCommand()
         } else {
             Serial.println(F("# serial commands: settings, normal, long, short, status, "
                              "start <interval_ms> <epoch_ms> <tz_min>, stop <epoch_ms>, clear, dump, "
-                             "batsim <mV> (0 = off), help"));
+                             "batsim <mV> (0 = off), set <key> <value>, defaults, help"));
         }
     }
 }
