@@ -231,6 +231,11 @@ static void printStatus()
     statusLine("free_heap", "%lu", (unsigned long)ESP.getFreeHeap());
     statusLine("cpu_mhz", "%lu", (unsigned long)getCpuFrequencyMhz());
     statusLine("battery_mv", "%lu", (unsigned long)batteryLastMilliVolts());
+    {
+        char b[128];
+        batteryDescribe(b, sizeof(b));
+        statusLine("battery", "%s", b);
+    }
     statusLine("usb_host", "%s", powerHostPresent(now) ? "yes" : "no");
     statusLine("usb_power", "%s", powerUsbPowered() ? "yes" : "no");     // IO3 (V1.0 の基板は常に no)
 
@@ -407,27 +412,144 @@ static void serialRecStart(char *args[3])
 //   stop <時刻 ms> : 記録を止める (PC の時計で、基板の時計のずれを補正する)
 //   clear    : 記録を消去する
 //   dump     : 記録を /log.bin と同じ形で送る (serialDump。PC で CSV に戻す: tools/serial-command.py)
+//   batsim <mV> : 試験用。電池電圧の代わりに、この値を使う (0 でやめる)。電池切れの動作を確かめる
+//   set <名前> <値> : 設定を 1 つ変えて保存する (設定ページの代わり。serialSet)。set だけなら一覧
+//   defaults : 設定を既定値に戻して保存する (設定ページの「初期値に戻す」と同じ)
 //   help     : コマンドの一覧
+//
+// 設定の名前 (set)。値はすぐに表示に反映し、保存する (記録中でも変えられる。記録は止まらない)
+//   bright  明るさの最大値 0〜255          mode   表示モード 1〜4
+//   hue     固定色の色相 0〜359             sat    固定色の彩度 0〜100 (0 = 白)
+//   val     固定色の明度 0〜100             vmod   固定色の明度への気圧の反映 0〜100
+//   limit, range, hpf, trail  カスタムの感度 (settings.h)
+//   sound   音色 0〜2                       spitch 音の高さ 0〜3
+//   name    装置の名前 (空なら初期値)
+//   role    役割 0〜2 (単体・送信・ハブ)     group  グループ番号 1〜255
+//   hubch   ハブのチャンネル 1〜13          ssid, pass  ハブの接続先の Wi-Fi
+//   (role、hubch、ssid、pass は、再起動すると有効になる)
+struct SerialSetKey {
+    const char *name;
+    int32_t    *value;      // 数値の設定。文字列の設定は nullptr
+    bool        reboot;     // 再起動すると有効になる
+};
+
+static const SerialSetKey SERIAL_SET_KEYS[] = {
+    { "bright", &g_set.brightness,     false },
+    { "mode",   &g_set.mode,           false },     // 1〜4 で受け取る (内部は 0〜3)
+    { "hue",    &g_set.hue,            false },
+    { "sat",    &g_set.sat,            false },
+    { "val",    &g_set.val,            false },
+    { "vmod",   &g_set.valMod,         false },
+    { "limit",  &g_set.deltaLimit,     false },
+    { "range",  &g_set.deltaRange,     false },
+    { "hpf",    &g_set.hpfShift,       false },
+    { "trail",  &g_set.trailStepTicks, false },
+    { "sound",  &g_set.sound,          false },
+    { "spitch", &g_set.soundPitch,     false },
+    { "role",   &g_set.role,           true  },
+    { "group",  &g_set.group,          false },
+    { "hubch",  &g_set.hubChannel,     true  },
+    { "name",   nullptr,               false },
+    { "ssid",   nullptr,               true  },
+    { "pass",   nullptr,               true  },
+};
+
+static void printSettingsLine()
+{
+    Serial.printf("# settings: bright=%ld mode=%ld hue=%ld sat=%ld val=%ld vmod=%ld"
+                  " limit=%ld range=%ld hpf=%ld trail=%ld sound=%ld spitch=%ld"
+                  " role=%ld group=%ld hubch=%ld name=%s ssid=\"%s\" pass=%s\n",
+                  (long)g_set.brightness, (long)g_set.mode + 1, (long)g_set.hue, (long)g_set.sat,
+                  (long)g_set.val, (long)g_set.valMod, (long)g_set.deltaLimit, (long)g_set.deltaRange,
+                  (long)g_set.hpfShift, (long)g_set.trailStepTicks, (long)g_set.sound,
+                  (long)g_set.soundPitch, (long)g_set.role, (long)g_set.group, (long)g_set.hubChannel,
+                  settingsNodeName().c_str(), g_set.wifiSsid, g_set.wifiPass[0] ? "(set)" : "(empty)");
+}
+
+// set <名前> <値>。値は、範囲に収めてから保存する (設定ページの「保存」と同じ)。
+// 文字列 (name、ssid、pass) は、行の残り全部を値にする (空白を含められる。大文字・小文字もそのまま)
+static void serialSet(char *key, char *value)
+{
+    if (!key) {
+        printSettingsLine();
+        return;
+    }
+    for (char *k = key; *k; k++) *k = (char)tolower(*k);
+    const SerialSetKey *e = nullptr;
+    for (const SerialSetKey &k : SERIAL_SET_KEYS) {
+        if (strcmp(k.name, key) == 0) { e = &k; break; }
+    }
+    if (!e) {
+        Serial.printf("# set: error unknown key %s\n", key);
+        return;
+    }
+    // 前後の空白を除く
+    if (!value) value = (char *)"";
+    while (*value == ' ' || *value == '\t') value++;
+    for (size_t n = strlen(value); n > 0 && (value[n - 1] == ' ' || value[n - 1] == '\t'); n--) value[n - 1] = '\0';
+
+    const int32_t oldMode = g_set.mode;
+    if (e->value) {
+        char *end = nullptr;
+        const long v = strtol(value, &end, 10);
+        if (*value == '\0' || (end && *end != '\0')) {
+            Serial.printf("# set: error %s needs a number\n", key);
+            return;
+        }
+        *e->value = (e->value == &g_set.mode) ? (int32_t)(v - 1) : (int32_t)v;
+    } else if (strcmp(key, "name") == 0) {
+        settingsCopyName(g_set.nodeName, strcmp(value, settingsDefaultNodeName().c_str()) == 0 ? "" : value,
+                         NODE_NAME_MAX);
+    } else if (strcmp(key, "ssid") == 0) {
+        strlcpy(g_set.wifiSsid, value, sizeof(g_set.wifiSsid));
+    } else {
+        strlcpy(g_set.wifiPass, value, sizeof(g_set.wifiPass));
+    }
+    settingsClamp();
+    settingsSave();
+    if (g_set.mode != oldMode) {
+        settingsSaveMode();
+        Serial.printf("# mode -> %ld (%s) [serial]\n", (long)g_set.mode + 1, modeName((uint8_t)g_set.mode));
+    }
+    if ((e->value == &g_set.sound || e->value == &g_set.soundPitch) && g_set.sound != SOUND_OFF) {
+        soundRequestPreview();      // 設定ページと同じく、試しに鳴らす
+    }
+    Serial.printf("# set: ok %s%s\n", key, e->reboot ? " (takes effect after restart)" : "");
+    printSettingsLine();
+}
+
 static void handleSerialCommand()
 {
-    static char    line[64];
+    // 大文字・小文字は、コマンドと set の名前だけ区別しない (装置の名前や Wi-Fi のパスワードは、そのまま)
+    static char    line[160];
     static uint8_t len = 0;
     while (Serial.available() > 0) {
         const int c = Serial.read();
         if (c < 0) break;
         if (c != '\r' && c != '\n') {
-            if (len < sizeof(line) - 1) line[len++] = (char)tolower(c);
+            if (len < sizeof(line) - 1) line[len++] = (char)c;
             continue;
         }
         if (len == 0) continue;
         line[len] = '\0';
         len = 0;
+        char *cmd = strtok(line, " \t");
+        if (!cmd) continue;
+        for (char *k = cmd; *k; k++) *k = (char)tolower(*k);
+        if (strcmp(cmd, "set") == 0) {
+            char *key = strtok(nullptr, " \t");
+            serialSet(key, key ? strtok(nullptr, "") : nullptr);
+            continue;
+        }
         // コマンドと引数に分ける (引数は 3 個まで)
         char *args[3] = { nullptr, nullptr, nullptr };
-        char *cmd = strtok(line, " \t");
         for (uint8_t i = 0; i < 3; i++) args[i] = strtok(nullptr, " \t");
-        if (!cmd) continue;
-        if (strcmp(cmd, "start") == 0) {
+        if (strcmp(cmd, "defaults") == 0) {
+            settingsReset();
+            settingsClamp();
+            Serial.println(F("# set: ok defaults"));
+            printSettingsLine();
+        } else if (strcmp(cmd, "start") == 0) {
             serialRecStart(args);
         } else if (strcmp(cmd, "stop") == 0) {
             // スマホの代わりに、PC の時計を受け取る (基板の時計のずれを補正する)。なければ補正しない
@@ -453,9 +575,16 @@ static void handleSerialCommand()
             shortPress();
         } else if (strcmp(cmd, "status") == 0) {
             printStatus();
+        } else if (strcmp(cmd, "batsim") == 0) {
+            // 試験用: 電池電圧の代わりに、この値 [mV] を使う (0 でやめる)。すぐに判定する
+            const long mv = args[0] ? strtol(args[0], nullptr, 10) : 0;
+            batterySimulate(mv > 0 ? (uint32_t)mv : 0);
+            Serial.printf("# battery: simulate %ld mV\n", mv > 0 ? mv : 0L);
+            g_lastBatMs = millis() - BATTERY_INTERVAL_MS;   // 次のティックで測って判定する
         } else {
             Serial.println(F("# serial commands: settings, normal, long, short, status, "
-                             "start <interval_ms> <epoch_ms> <tz_min>, stop <epoch_ms>, clear, dump, help"));
+                             "start <interval_ms> <epoch_ms> <tz_min>, stop <epoch_ms>, clear, dump, "
+                             "batsim <mV> (0 = off), set <key> <value>, defaults, help"));
         }
     }
 }
@@ -574,12 +703,67 @@ static void sampleOnce(uint32_t nowMs, bool logEnabled)
     if (logEnabled) logPressure(nowMs, s, shown, colorPeak(color));
 }
 
+// ---------------------------------------------------------------- battery
+
+// 電流の大きい使い方か (電池切れの判定の電圧を上げる)。設定モード (Wi-Fi)、無線 (送信・ハブ)、明るい固定色
+static bool heavyLoad()
+{
+    return bootIsSettingsMode() || linkRadioOn() ||
+           (modeIsSolid(currentMode()) && g_set.val >= BATTERY_HEAVY_SOLID_VAL);
+}
+
+// 電池切れ: 記録を閉じ、LED5 を紫で長く 3 回点滅して、ディープスリープに入る (戻らない)
+static void lowBatteryShutdown(uint32_t mv)
+{
+    Serial.printf("# battery: empty (%lu mV) -> stop and deep sleep\n", (unsigned long)mv);
+    if (devlogRecording()) devlogStopLowBattery();
+    for (uint8_t i = 0; i < 3; i++) {
+        displayShowLastOnly(REC_COLOR_LOWBAT);
+        delay(LOWBAT_BLINK_MS);
+        displayShowLastOnly(CRGB::Black);
+        delay(LOWBAT_GAP_MS);
+    }
+    displayFill(CRGB::Black);
+    sensorSleep();
+    powerDeepSleep();
+}
+
+// 起動したときの電池の確認。足りなければ、起動せずにディープスリープに戻る (電池切れの合図を出して)。
+// 電圧が下がった電池で、起動と停止を繰り返さないように。USB から給電されているときは確かめない
+static void bootBatteryCheck()
+{
+    batteryMeasure();
+    const uint32_t mv = batteryLastMilliVolts();
+    if (!batteryPresent(mv) || powerUsbPowered() || mv >= batteryEmptyMv(false)) return;
+    // V1.0 の基板は、USB の給電が分からないので、PC が見えるかを少し待つ
+    const uint32_t t0 = millis();
+    while (millis() - t0 < BATTERY_BOOT_WAIT_USB_MS) {
+        if (Serial.isPlugged()) return;
+        delay(10);
+    }
+    Serial.printf("# battery: too low to start (%lu mV < %lu mV)\n", (unsigned long)mv,
+                  (unsigned long)batteryEmptyMv(false));
+    lowBatteryShutdown(mv);
+}
+
+// 1 分ごと (電池電圧を測ったあと)。電池切れなら止める
+static void handleBattery(uint32_t nowMs)
+{
+    // USB から給電されている間は判定しない (試験の値を使うときは、USB につないだままでも判定する)
+    const bool skip = (powerUsbPowered() || powerHostPresent(nowMs)) && !batterySimulating();
+    if (batteryUpdate(heavyLoad(), skip) == BATTERY_LEVEL_EMPTY) {
+        lowBatteryShutdown(batteryLastMilliVolts());
+    }
+}
+
 // ---------------------------------------------------------------- setup
 
 void setup()
 {
     // 再起動の理由と、設定モードへ入る指示かどうかを、最初に確認する
     bootDetect();
+    powerReleaseHolds();            // 電池切れのディープスリープで、Low に保った LED のデータ線を離す
+    batteryBegin(bootWasPowerOn()); // 電源を入れたときだけ、電池の種類を見分け直す
 
     // CPU クロックは、Serial / I2C / FastLED の初期化より前に決める。
     // Wi-Fi は 80MHz 以上が必要なので、設定モードのときだけ上げる
@@ -618,6 +802,7 @@ void setup()
     // 通常モードでは、役割が送信・ハブのときだけ、無線を起動する (link.h)
     // 基板の中への記録 (devlog.h)。記録の途中で再起動したときは、続きから記録する
     devlogBegin(&g_pressureHpf);
+    bootBatteryCheck();             // 電池が足りなければ、ここでディープスリープに戻る
 
     if (bootIsSettingsMode()) {
         portalBegin();
@@ -716,6 +901,8 @@ void loop()
         //   記録中 (無線あり)  : 前半を赤、後半を水色 (0〜REC_BLINK_RADIO_MS)
         //   いっぱいで止まった : 黄色で 2 回 (0〜REC_BLINK_MS と、2〜3 x REC_BLINK_MS)。
         //                        記録を消去するか、新しく記録を始めるまで続ける
+        //   電池が少ない       : 紫で、長く 1 回 (LOWBAT_BLINK_AT_MS から LOWBAT_BLINK_MS)。
+        //                        記録の点滅と重ならないので、両方を見分けられる
         const uint32_t phase = now % USB_PROBE_INTERVAL_MS;
         bool blink = false;
         CRGB blinkColor;
@@ -729,6 +916,12 @@ void loop()
         } else if (devlogFull()) {
             blink      = phase < REC_BLINK_MS || (phase >= 2 * REC_BLINK_MS && phase < 3 * REC_BLINK_MS);
             blinkColor = REC_COLOR_FULL;
+        }
+        // 電池が少ない: 紫で、長く 1 回 (記録の点滅から LOWBAT_BLINK_AT_MS ずらす)
+        if (batteryLevel() == BATTERY_LEVEL_LOW &&
+            phase >= LOWBAT_BLINK_AT_MS && phase < LOWBAT_BLINK_AT_MS + LOWBAT_BLINK_MS) {
+            blink      = true;
+            blinkColor = REC_COLOR_LOWBAT;
         }
         if (bootIsSettingsMode()) {
             displaySetStatus(true, blink ? blinkColor
@@ -745,6 +938,7 @@ void loop()
     if (now - g_lastBatMs >= BATTERY_INTERVAL_MS) {
         g_lastBatMs = now;
         batteryMeasure();
+        handleBattery(now);         // 電池切れなら、ここで止まる
     }
 
     if (hostPresent) g_perf.report(now, g_log);

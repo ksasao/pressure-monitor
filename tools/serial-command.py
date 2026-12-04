@@ -15,6 +15,9 @@ BOOT ボタンの操作の代わりのコマンドや、基板の中への記録
   python tools/serial-command.py COM6 stop              記録を止める (PC の時計で、基板の時計のずれを補正する)
   python tools/serial-command.py COM6 save              記録を受け取り、CSV に保存する (/log.csv と同じ内容)
   python tools/serial-command.py COM6 clear --yes       記録を消去する
+  python tools/serial-command.py COM6 set sat 0 set val 100   設定を変えて保存する (固定色を白、明度 100 %)
+  python tools/serial-command.py COM6 set               今の設定を 1 行で表示する
+  python tools/serial-command.py COM6 defaults          設定を既定値に戻す
   python tools/serial-command.py --list                 シリアルポートの一覧
   python tools/serial-command.py COM6 settings --wait 8 --all
 
@@ -251,7 +254,7 @@ def main():
         description="基板 (esp32c3-bmp581) に、シリアルからコマンドを送る (BOOT ボタンの操作の代わり)")
     ap.add_argument("port", nargs="?", help="シリアルポート (例: COM6、/dev/ttyACM0)")
     ap.add_argument("commands", nargs="*",
-                    help="コマンド (settings、normal、long、short、status、start、stop、save、clear、help)。"
+                    help="コマンド (settings、normal、long、short、status、start、stop、save、clear、set <名前> <値>、defaults、help)。"
                          "複数なら順に送る")
     ap.add_argument("--wait", type=float, default=6.0,
                     help="コマンドごとに、応答を待つ秒数 (既定 6。再起動の起動メッセージまで見るには 6 以上)")
@@ -279,7 +282,14 @@ def main():
         sys.exit(f"{args.port} を開けません: {e}")
     time.sleep(0.5)
     s.reset_input_buffer()
-    for cmd in args.commands:
+    cmds = list(args.commands)
+    while cmds:
+        cmd = cmds.pop(0)
+        if cmd == "set":
+            # set <名前> <値>。名前だけ、または set だけなら、今の設定を表示する
+            key = cmds.pop(0) if cmds else ""
+            value = cmds.pop(0) if key and cmds else ""
+            cmd = " ".join(x for x in ("set", key, value) if x)
         print(">> " + cmd, flush=True)
         if cmd == "save":
             save(s, args)
