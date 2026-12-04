@@ -6,7 +6,7 @@
 import { ESPLoader, Transport } from "https://unpkg.com/esptool-js@0.6.0/bundle.js";
 
 const CHIP = "ESP32-C3";
-const TOOL_VERSION = "2026-10-31b";    // この書き込みツール自体の版 (index.html の ?v= と合わせる)
+const TOOL_VERSION = "2026-12-05";     // この書き込みツール自体の版 (index.html の ?v= と合わせる)
 
 const $ = (id) => document.getElementById(id);
 const statusEl = $("status");
@@ -126,6 +126,9 @@ async function fetchParts(r) {
 async function connect() {
   setButtons({});
   try {
+    if (window.pmLogConnected && window.pmLogConnected()) {
+      throw new Error("「3. 記録を操作する」の接続が使っています。先に、その「切断」を押してください");
+    }
     log("シリアルポートの選択画面を開きます。");
     const port = await navigator.serial.requestPort();
     transport = new Transport(port, true);
@@ -207,6 +210,7 @@ releaseEl.addEventListener("change", showNotes);
 connectBtn.addEventListener("click", connect);
 flashBtn.addEventListener("click", flash);
 disconnectBtn.addEventListener("click", () => disconnect(false));
+window.pmFlasherConnected = () => !!transport;
 window.addEventListener("beforeunload", () => { if (transport) transport.disconnect().catch(() => {}); });
 
 (async () => {

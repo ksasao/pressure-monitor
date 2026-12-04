@@ -13,7 +13,8 @@
       <h1>pressure-monitor ファームウェア書き込みツール</h1>
       <p class="sub">
         USB で接続した基板（ESP32-C3 + BMP581）に、ブラウザからファームウェアを書き込みます。<br>
-        対応ブラウザ: パソコンの Chrome / Edge / Opera（Web Serial に対応している必要があります）
+        対応ブラウザ: パソコンの Chrome / Edge / Opera（Web Serial に対応している必要があります）<br>
+        記録の保存（CSV）や、記録の開始は、<a href="#serial-log">3. 記録を操作する</a> からできます。
       </p>
     </section>
 
@@ -104,9 +105,50 @@
         </p>
       </aside>
     </section>
+
+    <section class="grid one" id="serial-log">
+      <article class="card">
+        <h2>3. 記録を操作する（ログの保存、記録の開始）</h2>
+        <p class="meta">
+          書き込みをせずに、USB でつないだ基板の記録を、CSV ファイルに保存したり、記録を始めたりできます。
+          ファームウェア 2026-10-31 以降が必要です。書き込みの「接続」を使っているときは、先に、上の「切断」を押してください。
+        </p>
+        <ol>
+          <li>基板を USB-C でパソコンに接続し、「接続」を押して、ポートを選びます（基板はリセットされず、記録は続きます）</li>
+          <li>記録を保存するときは、「停止」を押してから「CSV を保存」を押します（基板の記録は消えません）</li>
+          <li>記録を始めるときは、間隔を選んで「記録開始」を押します（基板に残っている記録は消えます。先に保存してください）。時刻は、パソコンの時計に合わせます</li>
+        </ol>
+        <div class="controls">
+          <button id="logConnectBtn" type="button">接続</button>
+          <button id="logStatusBtn" class="secondary" type="button" disabled>状態</button>
+          <button id="logDisconnectBtn" class="secondary" type="button" disabled>切断</button>
+        </div>
+        <div class="controls">
+          <label class="check">間隔
+            <select id="logInterval" disabled>
+              <option value="0">1/30 秒</option>
+              <option value="1000">1 秒</option>
+              <option value="30000">30 秒</option>
+            </select>
+          </label>
+          <button id="logStartBtn" type="button" disabled>記録開始</button>
+          <button id="logStopBtn" type="button" disabled>停止</button>
+        </div>
+        <div class="controls">
+          <button id="logSaveBtn" type="button" disabled>CSV を保存</button>
+          <label class="check"><input id="logSaveBin" type="checkbox" disabled>元のデータ（.bin）も保存する</label>
+          <button id="logClearBtn" class="secondary" type="button" disabled>消去</button>
+        </div>
+        <table id="logInfo" class="os info"></table>
+        <div class="progress"><div id="logBar" class="bar"></div></div>
+        <div id="logMsg" class="status"></div>
+        <pre id="logOut" class="log">[ready] 基板からのメッセージを表示します。</pre>
+      </article>
+    </section>
   </main>
 
   <!-- ?v= は、flasher.js を変えたときに変える (ブラウザや GitHub Pages のキャッシュで、古いものが使われないように) -->
-  <script type="module" src="flasher.js?v=20261031b"></script>
+  <script type="module" src="flasher.js?v=20261205"></script>
+  <script type="module" src="serial-log.js?v=20261205"></script>
 </body>
 </html>
