@@ -2,3 +2,9 @@ title: pressure-monitor
 description: 気圧の変化を光で見せる装置
 lang: ja
 theme: jekyll-theme-minimal
+defaults:
+  - scope:
+      path: esp32c3-bmp581
+    values:
+      header: BMP581搭載 ESP32-C3 気圧ゆらぎセンサ開発ボード
+      header_url: /esp32c3-bmp581/

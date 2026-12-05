@@ -15,7 +15,7 @@ title: pressure-monitor
 
 | 名前 | マイコン | 気圧センサ | 状態 |
 |---|---|---|---|
-| [esp32c3-bmp581](esp32c3-bmp581/) | ESP32-C3 | BMP581 | 動作確認済み |
+| [BMP581搭載 ESP32-C3 気圧ゆらぎセンサ開発ボード（esp32c3-bmp581）](esp32c3-bmp581/) | ESP32-C3 | BMP581 | 動作確認済み（[スイッチサイエンスで取り扱い](https://www.switch-science.com/products/11521)） |
 
 esp32c3-bmp581 版をはじめて使うときは、[クイックスタート](esp32c3-bmp581/quickstart/)をご覧ください。計測の例は[ギャラリー](esp32c3-bmp581/gallery/)に、よくあるご質問は[よくある質問](esp32c3-bmp581/faq/)にまとめています。
 
