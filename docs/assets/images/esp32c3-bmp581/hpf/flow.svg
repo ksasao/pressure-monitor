@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 270" width="720" height="270" font-family="system-ui, -apple-system, 'Hiragino Sans', 'Yu Gothic UI', 'Meiryo', sans-serif" role="img">
+<title>1 回ごとの計算の流れ</title>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#555"/></marker></defs>
+<rect width="720" height="270" fill="#fff"/>
+<rect x="20.0" y="40.0" width="150.0" height="60.0" rx="8" fill="#eeeeee" stroke="#999" fill-opacity="1"/>
+<text x="95.0" y="64.0" font-size="14" text-anchor="middle" fill="#222" font-weight="bold">今の気圧</text>
+<text x="95.0" y="84.0" font-size="12" text-anchor="middle" fill="#555" font-weight="normal">x[n]（1/64 Pa 単位）</text>
+<rect x="220.0" y="40.0" width="170.0" height="60.0" rx="8" fill="#e8f0fb" stroke="#1f6fd1" fill-opacity="1"/>
+<text x="305.0" y="64.0" font-size="14" text-anchor="middle" fill="#222" font-weight="bold">① 前回との差</text>
+<text x="305.0" y="84.0" font-size="12" text-anchor="middle" fill="#555" font-weight="normal">x[n] − x[n−1]</text>
+<rect x="440.0" y="40.0" width="250.0" height="60.0" rx="8" fill="#e8f0fb" stroke="#1f6fd1" fill-opacity="1"/>
+<text x="565.0" y="64.0" font-size="14" text-anchor="middle" fill="#222" font-weight="bold">② 前回の出力に足す</text>
+<text x="565.0" y="84.0" font-size="12" text-anchor="middle" fill="#555" font-weight="normal">y[n−1] + （①の差）</text>
+<rect x="440.0" y="160.0" width="250.0" height="60.0" rx="8" fill="#fdf0e4" stroke="#e07000" fill-opacity="1"/>
+<text x="565.0" y="184.0" font-size="14" text-anchor="middle" fill="#222" font-weight="bold">③ 出力の 1/256 を引く</text>
+<text x="565.0" y="204.0" font-size="12" text-anchor="middle" fill="#555" font-weight="normal">− y[n−1] ÷ 256</text>
+<rect x="220.0" y="160.0" width="170.0" height="60.0" rx="8" fill="#eeeeee" stroke="#999" fill-opacity="1"/>
+<text x="305.0" y="184.0" font-size="14" text-anchor="middle" fill="#222" font-weight="bold">今の出力</text>
+<text x="305.0" y="204.0" font-size="12" text-anchor="middle" fill="#555" font-weight="normal">y[n] → LED の色</text>
+<line x1="170.0" y1="70.0" x2="218.0" y2="70.0" stroke="#555" stroke-width="1.5" marker-end="url(#arrow)"/>
+<line x1="390.0" y1="70.0" x2="438.0" y2="70.0" stroke="#555" stroke-width="1.5" marker-end="url(#arrow)"/>
+<line x1="565.0" y1="100.0" x2="565.0" y2="158.0" stroke="#555" stroke-width="1.5" marker-end="url(#arrow)"/>
+<line x1="440.0" y1="190.0" x2="392.0" y2="190.0" stroke="#555" stroke-width="1.5" marker-end="url(#arrow)"/>
+<text x="553.0" y="135.0" font-size="12" text-anchor="end" fill="#1f6fd1" font-weight="normal">急な変化は、そのまま出力に入る</text>
+<text x="305.0" y="245.0" font-size="12" text-anchor="middle" fill="#555" font-weight="normal">次の回（1/30 秒後）は、この y[n] が「前回の出力」になる</text>
+<text x="575.0" y="245.0" font-size="12" text-anchor="start" fill="#e07000" font-weight="normal">ゆっくり 0 に戻る</text>
+</svg>

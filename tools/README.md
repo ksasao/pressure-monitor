@@ -9,6 +9,7 @@
 | [`serial-command.py`](serial-command.py) | 基板に、シリアルからコマンドを送る（BOOT ボタンの操作の代わり、状態の表示、記録の開始・停止・消去・保存） | Python 3、pyserial |
 | [`logbin.py`](logbin.py) | 基板の記録（`/log.bin` の形）を、`/log.csv` と同じ内容の CSV に戻す | Python 3 |
 | [`shipping-test.py`](shipping-test.py) | 出荷前検査。1 台ずつ検査して、結果を CSV に記録する（下の「shipping-test.py」） | Python 3、pyserial、Arduino IDE の esp32 ボード（esptool） |
+| [`hpf-figures.py`](hpf-figures.py) | 解説ページ「気圧の変化の求め方」（`docs/esp32c3-bmp581/hpf/`）の図（SVG）を、ファームウェアと同じ計算で作る | Python 3 |
 
 `release.mjs` と `serve-docs.mjs` の使い方は、[RELEASING.md](../RELEASING.md) を見てください。
 
