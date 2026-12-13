@@ -27,6 +27,11 @@ static int32_t      s_slope   = 0;          // 1 時間あたりの変化 [mV/h]
 static bool         s_slopeOk = false;
 static bool         s_heavy   = false;
 
+// 「電池が少ない」の解除に使う
+static bool         s_absent       = false; // 電池が外れている (SW1 が OFF)
+static uint8_t      s_swapCount    = 0;     // 交換したとみなす電圧が続いた回数
+static uint8_t      s_recoverCount = 0;     // 中央値が戻った状態が続いた回数
+
 uint32_t batteryReadMilliVolts()
 {
     analogReadMilliVolts(PIN_VBAT);          // 1 回目は捨てる
@@ -106,9 +111,54 @@ static uint32_t medianOf(uint8_t from, uint8_t n)
     return (n % 2) ? v[n / 2] : ((uint32_t)v[n / 2 - 1] + v[n / 2]) / 2;
 }
 
+// 「電池が少ない」を解除する
+static void clearLow(const char *reason)
+{
+    if (s_level != BATTERY_LEVEL_LOW) return;
+    s_level = BATTERY_LEVEL_OK;
+    Serial.printf("# battery: ok (%s, %lu mV)\n", reason, (unsigned long)s_lastMv);
+}
+
+// 判定に使う過去の値を捨てる (電池を交換したとき)
+static void resetHistory()
+{
+    s_histCount    = 0;
+    s_median       = 0;
+    s_slope        = 0;
+    s_slopeOk      = false;
+    s_swapCount    = 0;
+    s_recoverCount = 0;
+}
+
+// 電池の交換を調べる。USB から給電されている間も、電池電圧は測れるので調べる
+// (電池だけで動いているときは、電池を外すと電源が切れるので、ここには来ない)
+static void detectSwap(bool heavy)
+{
+    if (!batteryPresent(s_lastMv)) {
+        s_absent = true;
+        return;
+    }
+    if (s_absent) {                             // 外れていた電池が入った
+        s_absent = false;
+        resetHistory();
+        s_chem = CHEM_UNKNOWN;                  // 種類が変わったかもしれない
+        detectChem(s_lastMv);
+        clearLow("battery inserted");
+        return;
+    }
+    // 1 分ごとの測定の間に交換されると、外れたことが分からないので、電圧でも調べる
+    if (s_level != BATTERY_LEVEL_LOW || s_lastMv < batteryLowMv(heavy) + BATTERY_SWAP_MV) {
+        s_swapCount = 0;
+    } else if (++s_swapCount >= BATTERY_SWAP_READINGS) {
+        resetHistory();
+        clearLow("battery replaced");
+    }
+}
+
 BatteryLevel batteryUpdate(bool heavy, bool skip)
 {
     s_heavy = heavy;
+    detectSwap(heavy);
     if (skip || !batteryPresent(s_lastMv)) return s_level;
 
     pushHistory(s_lastMv);
@@ -128,10 +178,19 @@ BatteryLevel batteryUpdate(bool heavy, bool skip)
     } else if (s_median < low || (s_slopeOk && s_median < low + BATTERY_SLOPE_GATE_MV && s_slope <= BATTERY_SLOPE_MV_PER_H)) {
         lv = BATTERY_LEVEL_LOW;
     }
-    if (lv > s_level) {                         // 悪くなる方にだけ変わる
+    if (lv > s_level) {                         // 悪くなる方は、すぐに変わる
         s_level = lv;
+        s_swapCount = 0;
+        s_recoverCount = 0;
         Serial.printf("# battery: %s (median %lu mV, %ld mV/h%s)\n", batteryLevelName(lv),
                       (unsigned long)s_median, (long)s_slope, heavy ? ", heavy load" : "");
+    } else if (s_level == BATTERY_LEVEL_LOW) {  // 戻る方は、しばらく続いてから変わる
+        if (s_median < low + BATTERY_RECOVER_MV) {
+            s_recoverCount = 0;
+        } else if (++s_recoverCount >= BATTERY_RECOVER_MIN) {
+            s_recoverCount = 0;
+            clearLow("recovered");
+        }
     }
     return s_level;
 }

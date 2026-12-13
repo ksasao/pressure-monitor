@@ -140,6 +140,13 @@ static const uint32_t BATTERY_HEAVY_OFFSET_MV   = 50;
 static const uint32_t BATTERY_SLOPE_GATE_MV     = 70;     // 「電池が少ない」の電圧 + この値の未満で
 static const int32_t  BATTERY_SLOPE_MV_PER_H    = -120;   // 1 時間あたり、これより速く下がったら
 static const uint8_t  BATTERY_SLOPE_SPAN_MIN    = 30;     // 下がる速さを求める間隔 [分]
+// 「電池が少ない」の解除 (battery.h)。LED の点灯などで電圧が一時的に下がったあとに、表示が残り続けない
+// ようにする。値は「電池が少ない」の電圧に足す。2026-10〜12 の記録 (75 本) で、一時的な低下のあとだけ
+// 解除され、電池切れに向かう記録では解除されないことを確かめた
+static const uint32_t BATTERY_RECOVER_MV        = 100;    // 中央値がこれ以上の状態が、
+static const uint8_t  BATTERY_RECOVER_MIN       = 30;     // この回数 (1 分ごと) 続いたら解除する
+static const uint32_t BATTERY_SWAP_MV           = 200;    // 測った値がこれ以上の状態が、
+static const uint8_t  BATTERY_SWAP_READINGS     = 3;      // この回数続いたら、電池を交換したとみなす
 // 固定色モードで、明度の設定 (val、%) がこれ以上なら、電流の大きい使い方とみなす
 static const int32_t  BATTERY_HEAVY_SOLID_VAL   = 30;
 
