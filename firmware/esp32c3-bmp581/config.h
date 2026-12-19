@@ -166,7 +166,7 @@ static_assert(3 * REC_BLINK_MS <= USB_PROBE_WINDOW_MS, "blink must fit in the US
 static const uint32_t REC_BLINK_RADIO_MS = 2 * REC_BLINK_MS;
 #define REC_COLOR_RECORDING CRGB(80, 0, 0)     // 赤
 #define REC_COLOR_RADIO     CRGB(0, 40, 80)    // 水色 (無線ありの記録中の後半)
-#define REC_COLOR_FULL      CRGB(24, 10, 0)    // 暗い黄色 (WS2812B は緑が強いので、緑を控えめに)
+#define REC_COLOR_FULL      CRGB(16, 9, 0)     // 暗い黄色 (記録中の赤より暗い) (WS2812B は緑が強いので、緑を控えめに)
 static const uint32_t REC_FULL_EVERY = 3;     // いっぱいのときは、検出窓の 3 回に 1 回だけ点滅する
 
 // 電池の状態も、LED5 の点滅で知らせる。色が見分けにくい人でも分かるように、記録の点滅
