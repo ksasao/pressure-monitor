@@ -153,7 +153,9 @@ static const uint32_t BATTERY_BOOT_WAIT_USB_MS  = 1500;   // その前に、USB 
 //   記録中 (無線あり)  : 同じ間隔で、前半を赤、後半を水色で、REC_BLINK_RADIO_MS だけ点灯。
 //                        設定モード (Wi-Fi) や、役割が送信・ハブ (ESP-NOW) のとき。
 //                        電池の消費が大きい状態であることを知らせる
-//   いっぱいで止まった : 同じ間隔で、黄色で 2 回点灯 (記録を消去するか、新しく始めるまで)
+//   いっぱいで止まった : REC_FULL_EVERY 回に 1 回 (15 秒ごと)、暗い黄色で 2 回点灯
+//                        (記録を消去するか、新しく始めるまで。夜間にまぶしくないように、
+//                        記録中の点滅より暗く、間隔も長くする)
 // 点灯するのは、USB の検出窓 (眠らずに起きている USB_PROBE_WINDOW_MS) の中なので、
 // ライトスリープの時間を減らさない (2 回の点滅は 3 x REC_BLINK_MS で、窓に収まる)。
 // 明るさは、LED の明るさの最大値の設定 (brightness) が掛かる
@@ -164,7 +166,8 @@ static_assert(3 * REC_BLINK_MS <= USB_PROBE_WINDOW_MS, "blink must fit in the US
 static const uint32_t REC_BLINK_RADIO_MS = 2 * REC_BLINK_MS;
 #define REC_COLOR_RECORDING CRGB(80, 0, 0)     // 赤
 #define REC_COLOR_RADIO     CRGB(0, 40, 80)    // 水色 (無線ありの記録中の後半)
-#define REC_COLOR_FULL      CRGB(80, 45, 0)    // 黄色 (WS2812B は緑が強いので、緑を控えめに)
+#define REC_COLOR_FULL      CRGB(24, 10, 0)    // 暗い黄色 (WS2812B は緑が強いので、緑を控えめに)
+static const uint32_t REC_FULL_EVERY = 3;     // いっぱいのときは、検出窓の 3 回に 1 回だけ点滅する
 
 // 電池の状態も、LED5 の点滅で知らせる。色が見分けにくい人でも分かるように、記録の点滅
 // (短い点灯) とは、点灯の長さと回数も変える。
