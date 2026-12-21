@@ -47,12 +47,23 @@
 | 名前 | バージョン |
 |---|---|
 | esp32（Espressif Systems） | 3.3.12 |
-| SparkFun BMP581 Arduino Library | （ライブラリマネージャの最新） |
-| FastLED | 3.10.6 |
+| SparkFun BMP581 Arduino Library | 1.0.1 |
+| FastLED | 3.10.10 |
 | ESP Async WebServer（ESP32Async） | 3.12.1 |
-| Async TCP（ESP32Async） | 3.5.0 |
+| Async TCP（ESP32Async） | 3.6.1 |
 
 更新したときは、この表も更新してください。
+
+esp32 ボードパッケージの 4.0.0 には、`power.cpp` で使う `esp_deep_sleep_enable_gpio_wakeup` がないため、ビルドできません。IDE に 4.0.0 を入れている場合は、IDE とは別のデータフォルダに 3.3.12 を入れてビルドします。ライブラリは IDE と同じものが使われます。
+
+```powershell
+$env:ARDUINO_DIRECTORIES_DATA = "$env:LOCALAPPDATA\arduino15-esp32-3.3.12"
+$env:ARDUINO_BOARD_MANAGER_ADDITIONAL_URLS = "https://espressif.github.io/arduino-esp32/package_esp32_index.json"
+$cli = "$env:LOCALAPPDATA\Programs\Arduino IDE\resources\app\lib\backend\resources\arduino-cli.exe"
+& $cli core update-index
+& $cli core install esp32:esp32@3.3.12
+node tools/release.mjs --notes-file notes.txt
+```
 
 ### 実機での確認
 
