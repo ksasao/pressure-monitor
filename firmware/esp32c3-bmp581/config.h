@@ -140,6 +140,13 @@ static const uint32_t BATTERY_HEAVY_OFFSET_MV   = 50;
 static const uint32_t BATTERY_SLOPE_GATE_MV     = 70;     // 「電池が少ない」の電圧 + この値の未満で
 static const int32_t  BATTERY_SLOPE_MV_PER_H    = -120;   // 1 時間あたり、これより速く下がったら
 static const uint8_t  BATTERY_SLOPE_SPAN_MIN    = 30;     // 下がる速さを求める間隔 [分]
+// 「電池が少ない」の解除 (battery.h)。LED の点灯などで電圧が一時的に下がったあとに、表示が残り続けない
+// ようにする。値は「電池が少ない」の電圧に足す。2026-10〜12 の記録 (75 本) で、一時的な低下のあとだけ
+// 解除され、電池切れに向かう記録では解除されないことを確かめた
+static const uint32_t BATTERY_RECOVER_MV        = 100;    // 中央値がこれ以上の状態が、
+static const uint8_t  BATTERY_RECOVER_MIN       = 30;     // この回数 (1 分ごと) 続いたら解除する
+static const uint32_t BATTERY_SWAP_MV           = 200;    // 測った値がこれ以上の状態が、
+static const uint8_t  BATTERY_SWAP_READINGS     = 3;      // この回数続いたら、電池を交換したとみなす
 // 固定色モードで、明度の設定 (val、%) がこれ以上なら、電流の大きい使い方とみなす
 static const int32_t  BATTERY_HEAVY_SOLID_VAL   = 30;
 
@@ -153,7 +160,9 @@ static const uint32_t BATTERY_BOOT_WAIT_USB_MS  = 1500;   // その前に、USB 
 //   記録中 (無線あり)  : 同じ間隔で、前半を赤、後半を水色で、REC_BLINK_RADIO_MS だけ点灯。
 //                        設定モード (Wi-Fi) や、役割が送信・ハブ (ESP-NOW) のとき。
 //                        電池の消費が大きい状態であることを知らせる
-//   いっぱいで止まった : 同じ間隔で、黄色で 2 回点灯 (記録を消去するか、新しく始めるまで)
+//   いっぱいで止まった : REC_FULL_EVERY 回に 1 回 (10 秒ごと)、暗い黄緑で 2 回点灯
+//                        (記録を消去するか、新しく始めるまで。夜間にまぶしくないように、
+//                        記録中の点滅より暗く、間隔も長くする)
 // 点灯するのは、USB の検出窓 (眠らずに起きている USB_PROBE_WINDOW_MS) の中なので、
 // ライトスリープの時間を減らさない (2 回の点滅は 3 x REC_BLINK_MS で、窓に収まる)。
 // 明るさは、LED の明るさの最大値の設定 (brightness) が掛かる
@@ -164,7 +173,8 @@ static_assert(3 * REC_BLINK_MS <= USB_PROBE_WINDOW_MS, "blink must fit in the US
 static const uint32_t REC_BLINK_RADIO_MS = 2 * REC_BLINK_MS;
 #define REC_COLOR_RECORDING CRGB(80, 0, 0)     // 赤
 #define REC_COLOR_RADIO     CRGB(0, 40, 80)    // 水色 (無線ありの記録中の後半)
-#define REC_COLOR_FULL      CRGB(80, 45, 0)    // 黄色 (WS2812B は緑が強いので、緑を控えめに)
+#define REC_COLOR_FULL      CRGB(9, 14, 0)     // 暗い黄緑 (気圧の表示のオレンジと見分けやすいように、緑寄りにする)
+static const uint32_t REC_FULL_EVERY = 2;     // いっぱいのときは、検出窓の 2 回に 1 回だけ点滅する
 
 // 電池の状態も、LED5 の点滅で知らせる。色が見分けにくい人でも分かるように、記録の点滅
 // (短い点灯) とは、点灯の長さと回数も変える。
@@ -176,7 +186,7 @@ static const uint32_t REC_BLINK_RADIO_MS = 2 * REC_BLINK_MS;
 static const uint32_t LOWBAT_BLINK_AT_MS = 2500;
 static const uint32_t LOWBAT_BLINK_MS    = 600;
 static const uint32_t LOWBAT_GAP_MS      = 400;
-#define REC_COLOR_LOWBAT    CRGB(60, 0, 70)    // 紫 (赤や黄色と見分けやすいように、青を含める)
+#define REC_COLOR_LOWBAT    CRGB(60, 0, 70)    // 紫 (赤や黄緑と見分けやすいように、青を含める)
 static_assert(LOWBAT_BLINK_AT_MS >= 3 * REC_BLINK_MS &&
               LOWBAT_BLINK_AT_MS + LOWBAT_BLINK_MS <= USB_PROBE_INTERVAL_MS,
               "the low battery blink must not overlap the recording blink");
