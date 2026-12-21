@@ -899,7 +899,8 @@ void loop()
         // 眠らずに起きている USB_PROBE_WINDOW_MS) の中で点滅するので、ライトスリープの時間を減らさない
         //   記録中             : 赤で 1 回 (0〜REC_BLINK_MS)
         //   記録中 (無線あり)  : 前半を赤、後半を水色 (0〜REC_BLINK_RADIO_MS)
-        //   いっぱいで止まった : 黄色で 2 回 (0〜REC_BLINK_MS と、2〜3 x REC_BLINK_MS)。
+        //   いっぱいで止まった : 暗い黄緑で 2 回 (0〜REC_BLINK_MS と、2〜3 x REC_BLINK_MS)。
+        //                        REC_FULL_EVERY 回に 1 回 (10 秒ごと)。
         //                        記録を消去するか、新しく記録を始めるまで続ける
         //   電池が少ない       : 紫で、長く 1 回 (LOWBAT_BLINK_AT_MS から LOWBAT_BLINK_MS)。
         //                        記録の点滅と重ならないので、両方を見分けられる
@@ -913,7 +914,7 @@ void loop()
         } else if (devlogRecording()) {
             blink      = phase < REC_BLINK_MS;
             blinkColor = REC_COLOR_RECORDING;
-        } else if (devlogFull()) {
+        } else if (devlogFull() && (now / USB_PROBE_INTERVAL_MS) % REC_FULL_EVERY == 0) {
             blink      = phase < REC_BLINK_MS || (phase >= 2 * REC_BLINK_MS && phase < 3 * REC_BLINK_MS);
             blinkColor = REC_COLOR_FULL;
         }
