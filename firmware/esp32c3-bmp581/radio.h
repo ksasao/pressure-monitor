@@ -10,3 +10,10 @@
 // 国コード (config.h の WIFI_COUNTRY) と送信出力の上限を設定する。
 // WiFi.mode() の直後、WiFi.softAP() や WiFi.begin() の前に呼ぶ。失敗したら false
 bool radioBegin(wifi_power_t maxPower);
+
+// Wi-Fi のドライバから読み戻した、今の設定
+struct RadioInfo {
+    char  country[3];                   // 国コード (2 文字)。読めないときは "?"
+    float maxTxDbm;                     // 送信出力の上限 [dBm]
+};
+RadioInfo radioGetInfo();
