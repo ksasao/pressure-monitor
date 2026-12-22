@@ -35,6 +35,7 @@
  */
 
 #include <WiFi.h>
+#include <esp_wifi.h>
 #include <DNSServer.h>
 #include <ESPAsyncWebServer.h>
 
@@ -48,6 +49,12 @@
 //   パスワードあり : WIFI:T:WPA;S:pressure-monitor-test;P:<パスワード>;;
 static const char *AP_SSID     = "pressure-monitor-test";
 static const char *AP_PASSWORD = "";
+
+// 国コードと送信出力の上限。ESP32-C3 の既定の上限は 20 dBm で、日本の工事設計認証 (技適) の
+// 条件に合わせた値ではないため、15 dBm に制限する (概算に基づく値で、実測はしていない)。
+// 国コードを設定するだけでは、送信出力は下がらない
+static const char        *WIFI_COUNTRY = "JP";
+static const wifi_power_t AP_TX_POWER  = WIFI_POWER_15dBm;
 
 // ---------------------------------------------------------------- pin map
 #define PIN_NEO 10                      // U2 IO10 -> R8 -> LED1 DIN
@@ -265,8 +272,15 @@ void setup()
     WiFi.persistent(false);
     WiFi.mode(WIFI_AP);
 
+    // アクセスポイントを設定する前に、国コード、送信出力の順に設定する。WiFi.setTxPower() は、
+    // 起動のイベントが処理されるまで何も設定しないため、ESP-IDF の関数を直接呼ぶ
+    const bool radioOk = (esp_wifi_set_country_code(WIFI_COUNTRY, false) == ESP_OK) &
+                         (esp_wifi_set_max_tx_power((int8_t)AP_TX_POWER) == ESP_OK);
+
     bool useWpa = (strlen(AP_PASSWORD) >= 8);
     bool ok = useWpa ? WiFi.softAP(AP_SSID, AP_PASSWORD) : WiFi.softAP(AP_SSID);
+
+    WiFi.setTxPower(AP_TX_POWER);       // アクセスポイントの設定後にも、念のため設定し直す
 
     IPAddress ip = WiFi.softAPIP();
     g_apIp  = ip.toString();
@@ -293,6 +307,8 @@ void setup()
 
     Serial.printf("# Wi-Fi AP %s  SSID=\"%s\"  %s\n", ok ? "started" : "FAILED", AP_SSID,
                   useWpa ? "(WPA2)" : "(open, no password)");
+    Serial.printf("# radio: country %s, max tx power %.2f dBm%s\n", WIFI_COUNTRY,
+                  WiFi.getTxPower() / 4.0f, radioOk ? "" : " (FAILED)");
     Serial.printf("# URL: %s\n", g_apUrl.c_str());
     Serial.printf("# QR (Wi-Fi): %s\n",
                   useWpa ? "WIFI:T:WPA;S:<SSID>;P:<password>;;" : "WIFI:T:nopass;S:pressure-monitor-test;;");

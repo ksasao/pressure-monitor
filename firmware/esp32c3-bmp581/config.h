@@ -215,10 +215,17 @@ static const char *AP_PASSWORD      = "";
 static const uint8_t AP_CHANNEL     = 1;
 static const uint8_t AP_MAX_CLIENTS = 2;
 
-// 送信出力。ブラウンアウト (電源電圧の落ち込みによるリセット) が出る場合は、
-// WIFI_POWER_8_5dBm などに下げると、送信時のピーク電流が減ります。
+// 国コード。日本の範囲のチャンネル (1〜13 など) を使う設定です。送信出力は、この設定では下がらない
+// ため、AP_TX_POWER と LINK_TX_POWER で別に制限します (radio.h)
+#define WIFI_COUNTRY "JP"
+
+// 送信出力の上限 (設定モードとハブ)。ESP32-C3-WROOM-02 の工事設計認証 (技適) の値
+// (11b/g/n、20MHz 幅で 7.40 mW/MHz) に対して余裕を持たせるため、15 dBm にしています。
+// 概算に基づく値で、実測による確認はしていません。これより上げないでください。
+// ブラウンアウト (電源電圧の落ち込みによるリセット) が出る場合は、WIFI_POWER_8_5dBm などに
+// 下げると、送信時のピーク電流が減ります。
 // (型を持つ定数にすると config.h が WiFi の型に依存するため、マクロにしています)
-#define AP_TX_POWER WIFI_POWER_19_5dBm
+#define AP_TX_POWER WIFI_POWER_15dBm
 
 // キャプティブポータルの応答方式 (スマホが Wi-Fi に接続したときの接続確認への応答)
 //   false : 設定ページへ転送する (302)
@@ -275,8 +282,9 @@ static const char *HUB_MDNS_NAME = "pressure-hub";
 // 1 回の送信にまとめるサンプル数。3 なら、約 100ms ごとに 1 回送る (30Hz のデータ)
 static const uint8_t LINK_SAMPLES_PER_PACKET = 3;
 
-// 送信の装置の送信出力。ブラウンアウトが出る場合は、WIFI_POWER_8_5dBm などに下げます
-#define LINK_TX_POWER WIFI_POWER_19_5dBm
+// 送信の装置の送信出力の上限。15 dBm にしている理由は、AP_TX_POWER と同じです (これより上げないで
+// ください)。ブラウンアウトが出る場合は、WIFI_POWER_8_5dBm などに下げます
+#define LINK_TX_POWER WIFI_POWER_15dBm
 
 // ハブのアクセスポイント。パスワードは付けません
 static const char   *HUB_SSID        = "pressure-hub";

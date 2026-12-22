@@ -8,6 +8,7 @@
 #include "settings.h"
 #include "battery.h"
 #include "power.h"
+#include "radio.h"
 #include "hub.h"
 
 const uint8_t LINK_BROADCAST_ADDR[6] = { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF };
@@ -79,8 +80,8 @@ static bool beginSender()
 {
     WiFi.persistent(false);             // Wi-Fi の設定をフラッシュに書かない
     WiFi.mode(WIFI_STA);
+    radioBegin(LINK_TX_POWER);          // 送信を始める前に、国コードと送信出力を設定する
     WiFi.disconnect();
-    WiFi.setTxPower(LINK_TX_POWER);
 
     if (esp_now_init() != ESP_OK) {
         Serial.println(F("# link: esp_now_init FAILED"));

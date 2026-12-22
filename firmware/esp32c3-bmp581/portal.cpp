@@ -14,6 +14,7 @@
 #include "battery.h"
 #include "boot.h"
 #include "modes.h"
+#include "radio.h"
 #include "link.h"
 #include "sound.h"
 
@@ -427,11 +428,12 @@ void portalBegin()
     s_started = true;
     WiFi.persistent(false);             // Wi-Fi の設定をフラッシュに書かない
     WiFi.mode(WIFI_AP);
+    radioBegin(AP_TX_POWER);            // アクセスポイントを設定する前に、国コードと送信出力を設定する
 
     bool useWpa = (strlen(AP_PASSWORD) >= 8);
     bool ok = useWpa ? WiFi.softAP(AP_SSID, AP_PASSWORD, AP_CHANNEL, 0, AP_MAX_CLIENTS)
                      : WiFi.softAP(AP_SSID, nullptr,     AP_CHANNEL, 0, AP_MAX_CLIENTS);
-    WiFi.setTxPower(AP_TX_POWER);
+    WiFi.setTxPower(AP_TX_POWER);       // アクセスポイントの設定後にも、念のため設定し直す
 
     IPAddress ip = WiFi.softAPIP();
     s_portalUrl = String("http://") + ip.toString() + "/";

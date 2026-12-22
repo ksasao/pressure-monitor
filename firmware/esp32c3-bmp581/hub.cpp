@@ -11,6 +11,7 @@
 
 #include "config.h"
 #include "link.h"
+#include "radio.h"
 #include "hub_page.h"
 #include "settings.h"
 #include "version.h"
@@ -150,8 +151,9 @@ static bool startOwnAp()
     WiFi.disconnect();
     // ESP-NOW の送信 (ビーコン) は、ステーションのインターフェースから出すので、両方を起動する
     WiFi.mode(WIFI_AP_STA);
+    radioBegin(AP_TX_POWER);            // アクセスポイントを設定する前に、国コードと送信出力を設定する
     bool ok = WiFi.softAP(HUB_SSID, nullptr, (int)g_set.hubChannel, 0, HUB_MAX_CLIENTS);
-    WiFi.setTxPower(AP_TX_POWER);
+    WiFi.setTxPower(AP_TX_POWER);       // 念のため設定し直す
     esp_wifi_get_mac(WIFI_IF_AP, s_ownMac);
     s_net = NET_OWN_AP;
 
@@ -171,15 +173,17 @@ static void startStation()
 {
     if (HUB_KEEP_AP_WITH_STA) {
         WiFi.mode(WIFI_AP_STA);
+        radioBegin(AP_TX_POWER);
         WiFi.softAP(HUB_SSID, nullptr, (int)g_set.hubChannel, 0, HUB_MAX_CLIENTS);
     } else {
         WiFi.mode(WIFI_STA);
+        radioBegin(AP_TX_POWER);
     }
     // 省電力 (モデムスリープ) を切る。眠っている間は、ESP-NOW を受信できない
     WiFi.setSleep(false);
     WiFi.setAutoReconnect(true);
     WiFi.begin(g_set.wifiSsid, g_set.wifiPass[0] ? g_set.wifiPass : nullptr);
-    WiFi.setTxPower(AP_TX_POWER);
+    WiFi.setTxPower(AP_TX_POWER);       // 念のため設定し直す
     esp_wifi_get_mac(WIFI_IF_STA, s_ownMac);
     s_net        = NET_CONNECTING;
     s_netStartMs = millis();
