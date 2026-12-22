@@ -52,7 +52,8 @@ static const char *AP_PASSWORD = "";
 
 // 国コードと送信出力の上限。ESP32-C3 の既定の上限は 20 dBm で、日本の工事設計認証 (技適) の
 // 条件に合わせた値ではないため、15 dBm に制限する (概算に基づく値で、実測はしていない)。
-// 国コードを設定するだけでは、送信出力は下がらない
+// 国コードを設定するだけでは、送信出力は下がらない。帯域幅は、setup() で 20MHz に固定する (既定は
+// 40MHz。40MHz 幅では、チャンネルによって出力の上限がさらに低くなる)
 static const char        *WIFI_COUNTRY = "JP";
 static const wifi_power_t AP_TX_POWER  = WIFI_POWER_15dBm;
 
@@ -272,10 +273,11 @@ void setup()
     WiFi.persistent(false);
     WiFi.mode(WIFI_AP);
 
-    // アクセスポイントを設定する前に、国コード、送信出力の順に設定する。WiFi.setTxPower() は、
+    // アクセスポイントを設定する前に、国コード、送信出力、帯域幅の順に設定する。WiFi.setTxPower() は、
     // 起動のイベントが処理されるまで何も設定しないため、ESP-IDF の関数を直接呼ぶ
     const bool radioOk = (esp_wifi_set_country_code(WIFI_COUNTRY, false) == ESP_OK) &
-                         (esp_wifi_set_max_tx_power((int8_t)AP_TX_POWER) == ESP_OK);
+                         (esp_wifi_set_max_tx_power((int8_t)AP_TX_POWER) == ESP_OK) &
+                         (esp_wifi_set_bandwidth(WIFI_IF_AP, WIFI_BW_HT20) == ESP_OK);
 
     bool useWpa = (strlen(AP_PASSWORD) >= 8);
     bool ok = useWpa ? WiFi.softAP(AP_SSID, AP_PASSWORD) : WiFi.softAP(AP_SSID);
@@ -307,7 +309,7 @@ void setup()
 
     Serial.printf("# Wi-Fi AP %s  SSID=\"%s\"  %s\n", ok ? "started" : "FAILED", AP_SSID,
                   useWpa ? "(WPA2)" : "(open, no password)");
-    Serial.printf("# radio: country %s, max tx power %.2f dBm%s\n", WIFI_COUNTRY,
+    Serial.printf("# radio: country %s, max tx power %.2f dBm, bandwidth 20 MHz%s\n", WIFI_COUNTRY,
                   (int)WiFi.getTxPower() / 4.0f, radioOk ? "" : " (FAILED)");
     Serial.printf("# URL: %s\n", g_apUrl.c_str());
     Serial.printf("# QR (Wi-Fi): %s\n",

@@ -346,9 +346,23 @@ ESP32-C3 の送信出力は、ソフトウェアで変更できます。既定�
 
 国コードを設定するだけでは、送信出力は下がりません。そのため、両方を設定しています。
 
-ESP32-C3-WROOM-02 の[認証値](https://documentation.espressif.com/ESP32-C3-WROOM-02%20MIC%20Certification.pdf)は、11b/g/n（20MHz 幅）で 7.40 mW/MHz です。15 dBm（約 32 mW）を 11b の帯域幅 13 MHz で割ると、平均は約 2.4 mW/MHz です。認証では最も強い 1 MHz の値を測定するため、実際の値はこの平均より高くなります。15 dBm は、この概算に対して余裕を持たせた値であり、認証値に収まることを実測で確認したものではありません。厳密な確認には、スペクトラムアナライザなどによる測定が必要です。
+帯域幅は 20 MHz に固定しています。ESP32-C3 の[既定は 40 MHz](https://docs.espressif.com/projects/esp-idf/en/latest/esp32c3/api-guides/wifi-driver/wifi-mac-protocols.html) ですが、40 MHz 幅では、チャンネルによって出力の上限がさらに低くなるためです。
 
-設定された値は、Wi-Fi の起動時に、シリアルへ `# radio: country JP, max tx power 15.00 dBm` のように出力されます。`status` コマンドの `wifi.radio` でも確認できます。`AP_TX_POWER` と `LINK_TX_POWER` は、15 dBm より上げないでください。
+ESP32-C3-WROOM-02 の[認証値](https://documentation.espressif.com/ESP32-C3-WROOM-02%20MIC%20Certification.pdf)は、11b/g/n（20MHz 幅）で 7.40 mW/MHz です。15 dBm（約 32 mW）を 11b の帯域幅 13 MHz で割ると、平均は約 2.4 mW/MHz です。認証では最も強い 1 MHz の値を測定するため、実際の値はこの平均より高くなります。15 dBm は、この概算に対して余裕を持たせた値であり、認証値に収まることを実測で確認したものではありません。
+
+ESP-IDF には、国や地域ごとの出力の上限を収めた ESP32-C3 用のデータ（[`phy_multiple_init_data.bin`](https://github.com/espressif/esp-idf/blob/master/components/esp_phy/esp32c3/phy_multiple_init_data.bin)）が含まれています。日本（MIC）の区分の値は、次のように読み取れます。
+
+| 方式 | 上限 |
+|---|---|
+| 11b | 17 dBm |
+| 11g、11n（20 MHz 幅） | 17.5 dBm |
+| 11n（40 MHz 幅） | 両端側のチャンネルは 11 dBm、中間のチャンネルは 17.5 dBm |
+
+方式の対応は、データの並びとチャンネル数からの推定です。また、このデータは ESP32-C3 用の既定値で、ESP32-C3-WROOM-02 の認証時の設定と同じとは確認できていません。20 MHz 幅に固定した 15 dBm は、この表の上限を下回ります。
+
+厳密な確認には、スペクトラムアナライザなどによる測定が必要です。
+
+設定された値は、Wi-Fi の起動時に、シリアルへ `# radio: country JP, max tx power 15.00 dBm, bandwidth 20 MHz` のように出力されます。`status` コマンドの `wifi.radio` でも確認できます。`AP_TX_POWER` と `LINK_TX_POWER` は、15 dBm より上げないでください。
 
 ## 音（Modulino Buzzer）
 
@@ -559,7 +573,7 @@ python tools/serial-command.py COM6 set mode 4 set sat 0 set val 100
 | `sensor`、`pressure_hpa`、`temperature_c` | センサの有無と、最後に読んだ気圧・温度 |
 | `display_mode`、`sense` | 今の表示モードと、その感度（不感帯 `limit`、上限 `range`、フィルタ `hpf_shift` など） |
 | `settings.*` | 保存されている設定（カスタムの感度、明るさの最大値、固定色、音、役割・グループ、ハブの Wi-Fi） |
-| `wifi.radio` | Wi-Fi の国コード（`country`）と、送信出力の上限（`max_tx_dbm`）[dBm]。ドライバから読み戻した値。Wi-Fi が動いているときだけ出す |
+| `wifi.radio` | Wi-Fi の国コード（`country`）と、送信出力の上限（`max_tx_dbm`）[dBm]、帯域幅（`bandwidth_mhz`）[MHz]。ドライバから読み戻した値。Wi-Fi が動いているときだけ出す |
 | `wifi`、`wifi.ap`、`wifi.sta` | Wi-Fi の状態。`off`、またはアクセスポイント（SSID、IP アドレス、チャンネル、つないでいる台数）、ルーターへの接続（SSID、IP アドレス、電波の強さ） |
 | `espnow` | 複数台の表示の無線（ESP-NOW）が動いているか |
 | `log.area` | 記録の領域の、使った大きさと全体の大きさ [バイト] |
