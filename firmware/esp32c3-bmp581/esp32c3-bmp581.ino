@@ -87,6 +87,7 @@
 #include "logging.h"
 #include "portal.h"
 #include "power.h"
+#include "radio.h"
 #include "link.h"
 #include "hub.h"
 #include "devlog.h"
@@ -272,6 +273,9 @@ static void printStatus()
     if (wm == WIFI_MODE_NULL) {
         statusLine("wifi", "off");
     } else {
+        const RadioInfo ri = radioGetInfo();
+        statusLine("wifi.radio", "country=%s max_tx_dbm=%.2f bandwidth_mhz=%d", ri.country, ri.maxTxDbm,
+                   ri.bandwidthMhz);
         if (wm == WIFI_AP || wm == WIFI_AP_STA) {
             statusLine("wifi.ap", "ssid=%s ip=%s channel=%d stations=%d", WiFi.softAPSSID().c_str(),
                        WiFi.softAPIP().toString().c_str(), WiFi.channel(), WiFi.softAPgetStationNum());

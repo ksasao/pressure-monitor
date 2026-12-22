@@ -60,7 +60,19 @@ arduino-cli upload  --fqbn esp32:esp32:esp32c3:CDCOnBoot=cdc -p <COM ポート> 
 - **`setup()` で `Serial.setTxTimeoutMs(0);` を呼ぶ。** 呼ばないと、USB で PC につながっていて、シリアルモニタを開いていないときに、出力のたびに最大 0.1 秒ずつ待たされ、ループが遅くなる。
 - I2C は `Wire.begin(4, 5)`。Qwiic の機器も、同じ `Wire` で使う。BMP581 のアドレス（0x46）と重ならないようにする。
 - WS2812B のタイミング（RMT を 10MHz にしたとき）: 0 は HIGH 3・LOW 9、1 は HIGH 8・LOW 4（単位 0.1 µs）。上位ビットから、G、R、B の順に送る。
-- LED の明るさは控えめにする（各色 0〜255 のうち 64 以下が目安）。電池では、白の全点灯と Wi-Fi の送信が重なると、電流が足りずにリセットすることがある。Wi-Fi を使うときは、`WiFi.setTxPower(WIFI_POWER_8_5dBm)` などで送信の強さを下げると、起きにくくなる。
+- LED の明るさは控えめにする（各色 0〜255 のうち 64 以下が目安）。電池では、白の全点灯と Wi-Fi の送信が重なると、電流が足りずにリセットすることがある。Wi-Fi を使うときは、送信出力を 8.5 dBm（`WIFI_POWER_8_5dBm`）などに下げると、起きにくくなる。
+- **Wi-Fi や ESP-NOW を使うときは、国コードを `JP`、送信出力の上限を 15 dBm 以下、帯域幅を 20 MHz に設定する。** ESP32-C3 の既定の上限は 20 dBm で、日本の工事設計認証（技適）の条件に合わせた値ではない。国コードを設定するだけでは、送信出力は下がらない。帯域幅の既定は 40 MHz で、40 MHz 幅では、チャンネルによって出力の上限がさらに低くなる。15 dBm は、認証値（11b/g/n、20MHz 幅で 7.40 mW/MHz）からの概算に基づく値で、実測はしていない。`WiFi.mode()` の直後、`WiFi.softAP()` や `WiFi.begin()` の前に、次の順で設定する。`WiFi.setTxPower()` は、起動のイベントが処理されるまで何も設定せずに `false` を返すため、`WiFi.mode()` の直後には使わない。
+
+  ```cpp
+  #include <WiFi.h>
+  #include <esp_wifi.h>
+
+  WiFi.mode(WIFI_STA);                             // または WIFI_AP、WIFI_AP_STA
+  esp_wifi_set_country_code("JP", false);          // false: ルーターが通知する国の情報に従わない
+  esp_wifi_set_max_tx_power(WIFI_POWER_15dBm);     // 単位は 0.25 dBm（60 = 15 dBm）
+  esp_wifi_set_bandwidth(WIFI_IF_STA, WIFI_BW_HT20);  // アクセスポイントは WIFI_IF_AP。両方使うときは両方に設定する
+  ```
+
 - BMP581 は、気圧を 1/64 Pa 単位で出す（ライブラリの `pressure` は Pa の float）。1 Pa は高さ約 8.5 cm。30Hz でオーバーサンプリング 32 倍のとき、1 サンプルのノイズは約 0.12〜0.19 Pa。測る間隔（ODR）とオーバーサンプリングには、組み合わせの上限がある（30Hz なら 32 倍まで）。
 - 温度は BMP581 の値。基板の発熱を含むので、気温より高めになる。
 - ライトスリープやディープスリープを使うと、眠っている間は USB が使えず、PC からポートが見えなくなる。書き込めなくなったときは、BOOT を押したまま RESET を押して離し、BOOT を離すと、書き込みモードに入る。
