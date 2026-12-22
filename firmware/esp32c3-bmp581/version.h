@@ -7,4 +7,4 @@
  */
 #pragma once
 
-#define FIRMWARE_VERSION "2026-12-21"
+#define FIRMWARE_VERSION "2026-12-22"
