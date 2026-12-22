@@ -308,7 +308,7 @@ void setup()
     Serial.printf("# Wi-Fi AP %s  SSID=\"%s\"  %s\n", ok ? "started" : "FAILED", AP_SSID,
                   useWpa ? "(WPA2)" : "(open, no password)");
     Serial.printf("# radio: country %s, max tx power %.2f dBm%s\n", WIFI_COUNTRY,
-                  WiFi.getTxPower() / 4.0f, radioOk ? "" : " (FAILED)");
+                  (int)WiFi.getTxPower() / 4.0f, radioOk ? "" : " (FAILED)");
     Serial.printf("# URL: %s\n", g_apUrl.c_str());
     Serial.printf("# QR (Wi-Fi): %s\n",
                   useWpa ? "WIFI:T:WPA;S:<SSID>;P:<password>;;" : "WIFI:T:nopass;S:pressure-monitor-test;;");
