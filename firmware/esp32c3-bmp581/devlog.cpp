@@ -1029,14 +1029,15 @@ uint32_t devlogIntervalMs()
 //   1 行目: # で始まるコメント (装置の名前、役割など。csvComment)
 //   2 行目: 列の名前
 //   3 行目から: データ
-//   time (23) , unix_ms (13) , elapsed_ms (8) , pressure_hPa (9) , raw (8) , hpf (8) ,
+//   time (23) , unix_ms (13) , elapsed_ms (10) , pressure_hPa (9) , raw (8) , hpf (8) ,
 //   temperature_C (6) , battery_mV (4) \r\n
-//   例: 2026-10-18 12:34:56.789,1792310863620,00012345,1024.3348,06555743,-0000123,+27.34,2512
-// 版 2 の記録には電池電圧がないので、battery_mV は空欄にする (1 行 84 バイト)
+//   例: 2026-10-18 12:34:56.789,1792310863620,0000012345,1024.3348,06555743,-0000123,+27.34,2512
+// 版 2 の記録には電池電圧がないので、battery_mV は空欄にする (1 行 86 バイト)
+// elapsed_ms は uint32 の最大 (4294967295、約 49.7 日) が入る 10 桁にする
 static const char  CSV_COLUMNS[] =
     "time,unix_ms,elapsed_ms,pressure_hPa,raw,hpf,temperature_C,battery_mV\r\n";
-static const size_t CSV_LINE_LEN    = 88;
-static const size_t CSV_LINE_LEN_V2 = 84;
+static const size_t CSV_LINE_LEN    = 90;
+static const size_t CSV_LINE_LEN_V2 = 86;
 
 // ダウンロードの進み具合 (表示ページへ送る)
 static volatile uint32_t s_dlSent   = 0;
@@ -1264,13 +1265,12 @@ static bool makeLine(CsvState *st)
     const int64_t p10k  = ((int64_t)st->raw * 25 + 8) / 16;
     const int32_t hpfC  = clampAbs(hpf, 9999999);
     const int32_t t100  = clampAbs(st->temp100, 9999);
-    const uint32_t relC = st->rel > 99999999UL ? 99999999UL : st->rel;
     const uint32_t mvC  = st->battMv > 9999 ? 9999 : st->battMv;
 
     const size_t cap = sizeof(st->line);
     int len = snprintf(st->line, cap,
-        "%s.%03d,%013lld,%08lu,%04ld.%04ld,%08ld,%c%07ld,%c%02d.%02d,",
-        st->dateStr, (int)(localMs % 1000), (long long)unixMs, (unsigned long)relC,
+        "%s.%03d,%013lld,%010lu,%04ld.%04ld,%08ld,%c%07ld,%c%02d.%02d,",
+        st->dateStr, (int)(localMs % 1000), (long long)unixMs, (unsigned long)st->rel,
         (long)(p10k / 10000) % 10000, (long)(p10k % 10000), (long)st->raw,
         hpfC < 0 ? '-' : '+', (long)(hpfC < 0 ? -hpfC : hpfC),
         t100 < 0 ? '-' : '+', (int)((t100 < 0 ? -t100 : t100) / 100), (int)((t100 < 0 ? -t100 : t100) % 100));
@@ -1474,7 +1474,8 @@ void devlogHandleCsv(AsyncWebServerRequest *req)
 // CSV の先頭 (コメントと列の名前) は、基板が作ったものを入れる (MAC アドレス、版などを含むため)
 //   0  "PMLB"
 //   4  形式 (1)
-//   5  データの 1 行の長さ (88。版 2 の記録は 84)
+//   5  データの 1 行の長さ (90。版 2 の記録は 86)。2026-12-22 までの版は 88 (版 2 の記録は 84)。
+//      CSV を作る側 (binToCsv、tools/logbin.py) は、この値を使わず、自分の行の長さで作る
 //   6  予備 (2 バイト)
 //   8  先頭の長さ (uint32)
 //  12  行数 (uint32。コメントの samples と同じ)

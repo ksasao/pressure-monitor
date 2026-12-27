@@ -52,7 +52,6 @@ def bin_to_csv(buf, progress=None):
     u = buf
     if len(u) < 20 or u[0:4] != b'PMLB' or u[4] != 1:
         raise LogBinError('形式が違います (/log.bin ではありません)')
-    L = u[5]
     head_len, lines, end = struct.unpack_from('<III', u, 8)
     B = 20 + head_len                   # 記録 (フラッシュの先頭) の位置
     if B + end > len(u) or end < 4096 + 64:
@@ -61,6 +60,8 @@ def bin_to_csv(buf, progress=None):
 
     # ヘッダ (LogHeader) と、停止の情報 (StopInfo)
     ver, ses = u[B + 4], u[B + 5]
+    # 行の長さは、ここで決める (古い版の基板の u[5] は、elapsed_ms が 8 桁のときの長さ)
+    L = 90 if ver >= 3 else 86
     tz, = struct.unpack_from('<h', u, B + 6)
     start, = struct.unpack_from('<q', u, B + 8)
     iv = struct.unpack_from('<I', u, B + 53)[0] if ver >= 4 else 0
@@ -249,7 +250,7 @@ def bin_to_csv(buf, progress=None):
         tc = max(-9999, min(9999, S['t']))
         ta = abs(tc)
         s = (cache['ds'] + '.' + _z(_cmod(loc, 1000), 3) + ',' + _z(unix, 13) + ','
-             + _z(min(rel, 99999999), 8) + ',' + _z(_cmod(_tdiv(pk, 10000), 10000), 4) + '.'
+             + _z(rel, 10) + ',' + _z(_cmod(_tdiv(pk, 10000), 10000), 4) + '.'
              + _z(_cmod(pk, 10000), 4) + ',' + _z(S['raw'], 8) + ','
              + ('-' if hc < 0 else '+') + _z(abs(hc), 7) + ','
              + ('-' if tc < 0 else '+') + _z(ta // 100, 2) + '.' + _z(ta % 100, 2) + ',')
