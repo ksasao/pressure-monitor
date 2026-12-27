@@ -82,10 +82,15 @@ static_assert(sizeof(LogHeader) <= STOP_OFFSET, "header too large");
 struct __attribute__((packed)) StopInfo {
     uint8_t  stopped;           // 0xFF = 記録中、0 = 停止した
     uint8_t  reason;            // 止まった理由。STOP_REASON_LOW_BATTERY = 電池切れの前に止めた。0xFF = ほか
-    uint8_t  pad[2];
-    uint32_t stopRelMs;         // 停止したときの rel
+    uint16_t stopRelHi;         // stopRelMs の上の 16 ビット。0xFFFF = 0 (書いていなかった版の記録)
+    uint32_t stopRelMs;         // 停止したときの rel (下の 32 ビット)
     int64_t  stopPhoneMs;       // 停止したときのスマホの時計。-1 = なし (補正しない)
 };
+
+static int64_t stopRelOf(const StopInfo &s)
+{
+    return ((int64_t)(s.stopRelHi == 0xFFFF ? 0 : s.stopRelHi) << 32) | s.stopRelMs;
+}
 
 static const esp_partition_t *s_part = nullptr;
 static HighPassFilter *s_hpf = nullptr;
@@ -142,12 +147,12 @@ static uint32_t s_trkG0 = 0;               // 次のサンプルの番号 (抜�
 static int64_t  s_blkG = 0, s_blkT = 0;    // 作りかけのブロックの最小の点
 static double   s_blkE = 0;
 // 前のフレームの最後のサンプルの時刻 [ms]。次のフレームの先頭を、これより前にしない
-static uint32_t s_prevEndMs = 0;
+static int64_t  s_prevEndMs = 0;
 static bool     s_prevEndOk = false;
 static bool     s_gap      = true;         // サンプルが抜けたかもしれない (次は新しいフレーム)
 static int16_t  s_temp   = 0;              // フレームの中の今の温度 [0.01 ℃]
 static uint8_t  s_tempAge = 0;             // 温度を書いてからのサンプル数
-static uint32_t s_lastRel = 0;
+static int64_t  s_lastRel = 0;
 static int32_t  s_lastRaw = 0;
 static int32_t  s_shift   = 0;
 static uint32_t s_battMv  = UINT32_MAX;    // 最後に書いた電池電圧 (UINT32_MAX = まだ書いていない)
@@ -158,10 +163,10 @@ static int64_t  s_accRaw   = 0;
 static int64_t  s_accHpf   = 0;
 static int32_t  s_accTemp  = 0;            // 0.01 ℃
 static uint64_t s_accRel   = 0;
-static uint32_t s_nextRel  = 0;            // この時刻 (rel) を過ぎたら書く。0 = 最初のサンプルで決める
+static int64_t  s_nextRel  = 0;            // この時刻 (rel) を過ぎたら書く。0 = 最初のサンプルで決める
 // 前に書いた平均 (TAG_AVGD は、これとの差を書く)。再起動のあとは、最初を TAG_AVG で書く
 static bool     s_avgHave  = false;
-static uint32_t s_avgRel   = 0;
+static int64_t  s_avgRel   = 0;
 static int32_t  s_avgRaw   = 0;
 static int16_t  s_avgTemp  = 0;
 
@@ -209,9 +214,9 @@ static int64_t nowRelUs()
     return r < 0 ? 0 : r;
 }
 
-static uint32_t nowRel()
+static int64_t nowRel()
 {
-    return (uint32_t)(nowRelUs() / 1000);
+    return nowRelUs() / 1000;
 }
 
 static void put16(uint8_t *p, uint32_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
@@ -220,6 +225,14 @@ static void put32(uint8_t *p, uint32_t v) { put16(p, v); put16(p + 2, v >> 16); 
 static uint32_t get16(const uint8_t *p) { return p[0] | (p[1] << 8); }
 static uint32_t get24(const uint8_t *p) { return get16(p) | (p[2] << 16); }
 static uint32_t get32(const uint8_t *p) { return get16(p) | (get16(p + 2) << 16); }
+
+// 記録の中の rel は、下の 32 ビットだけなので、約 49.7 日 (2^32 ms) で 0 に戻る。前のフレームの
+// 時刻 prev に最も近い値として、元の時刻に戻す (前のフレームから約 24.8 日以内であればよい)
+static int64_t relExtend(int64_t prev, uint32_t rel32)
+{
+    const int64_t r = prev + (int32_t)(rel32 - (uint32_t)prev);
+    return r < 0 ? r + (1LL << 32) : r;
+}
 
 // フラッシュを消去・書き込みする前に、LED への送信を終わらせる (送信中に止まると、色が化ける)
 static void flashPrepare()
@@ -260,16 +273,18 @@ static void writeStop(int64_t phoneMs, uint8_t reason = 0xFF)
     memset(&s_stop, 0xFF, sizeof(s_stop));
     s_stop.stopped     = 0;
     s_stop.reason      = reason;
-    s_stop.stopRelMs   = s_recording ? max(nowRel(), s_lastRel) : s_lastRel;   // スマホの時計と同じ時点
+    const int64_t rel  = s_recording ? max(nowRel(), s_lastRel) : s_lastRel;   // スマホの時計と同じ時点
+    s_stop.stopRelHi   = (uint16_t)(rel >> 32);
+    s_stop.stopRelMs   = (uint32_t)rel;
     s_stop.stopPhoneMs = phoneMs > 0 ? phoneMs : -1;
     flashPrepare();
     esp_partition_write(s_part, STOP_OFFSET, &s_stop, sizeof(s_stop));
 }
 
 // TAG_FIFO の k 番目のサンプルの時刻 [ms] (先頭の時刻 rel0 と、間隔 periodUs [µs] から)
-static uint32_t fifoRel(uint32_t rel0, uint32_t periodUs, uint32_t k)
+static int64_t fifoRel(int64_t rel0, uint32_t periodUs, uint32_t k)
 {
-    return rel0 + (uint32_t)(((uint64_t)k * periodUs + 500) / 1000);
+    return rel0 + (int64_t)(((uint64_t)k * periodUs + 500) / 1000);
 }
 
 // センサの測定の間隔を求める (センサが測った値ごとに呼ぶ。tUs は読んだ時刻 [µs]、基板の水晶の時計)。
@@ -408,13 +423,13 @@ static void closeFrame()
     float   periodUs;
     fifoTiming(firstUs, periodUs);
     if (firstUs < 0) firstUs = 0;
-    uint32_t firstMs = (uint32_t)((firstUs + 500) / 1000);
+    int64_t firstMs = (firstUs + 500) / 1000;
     if (s_prevEndOk && firstMs <= s_prevEndMs) firstMs = s_prevEndMs + 1;   // 時刻を戻さない
     const uint16_t per = (uint16_t)lroundf(periodUs);
     s_prevEndMs = fifoRel(firstMs, per, s_n);
     s_prevEndOk = true;
     s_frame[2] = s_n;
-    put32(s_frame + 4, firstMs);
+    put32(s_frame + 4, (uint32_t)firstMs);
     put16(s_frame + 13, s_len);
     put16(s_frame + 15, per);
     writeFrame(s_frame, FIFO_HDR + s_len, s_n + 1);
@@ -531,12 +546,12 @@ static bool flushAvg()
     if (hpf >  0x7FFFFF) hpf =  0x7FFFFF;
     if (hpf < -0x7FFFFF) hpf = -0x7FFFFF;
     const int16_t  t100 = (int16_t)((s_accTemp >= 0 ? s_accTemp + n / 2 : s_accTemp - n / 2) / n);
-    const uint32_t rel  = (uint32_t)(s_accRel / (uint64_t)n);
+    const int64_t  rel  = (int64_t)(s_accRel / (uint64_t)n);
     const int32_t  raw  = (int32_t)((s_accRaw + n / 2) / n);
 
     // 前の平均との差が小さければ、差を 8 バイトで書く (TAG_AVGD)。
     // 時刻は「前 + 記録の間隔」からのずれ、温度は差、変化量はそのまま (16 ビット)
-    const int64_t dRel  = (int64_t)rel - s_avgRel - intervalOf(s_header);
+    const int64_t dRel  = rel - s_avgRel - (int64_t)intervalOf(s_header);
     const int32_t dRaw  = raw - s_avgRaw;
     const int32_t dTemp = t100 - s_avgTemp;
     if (s_avgHave && dRel >= -128 && dRel <= 127 && dRaw >= -32768 && dRaw <= 32767 &&
@@ -553,7 +568,7 @@ static bool flushAvg()
         uint8_t f[AVG_FRAME];
         f[0] = TAG_AVG;
         f[1] = s_header.session;
-        put32(f + 2, rel);
+        put32(f + 2, (uint32_t)rel);
         put24(f + 6, (uint32_t)raw);
         put16(f + 9, (uint16_t)t100);
         put24(f + 11, (uint32_t)hpf & 0xFFFFFF);
@@ -674,7 +689,7 @@ void devlogPush(int32_t raw, int32_t shift, float tempC, uint32_t batteryMv, int
     writeBattery(batteryMv);
     // 読んだ時刻。同じときに読んだ値のうち、古いものは、センサの間隔の分だけ前に測ったとする
     const int64_t readUs = nowRelUs() - ageUs;
-    uint32_t rel = (uint32_t)(readUs > 0 ? readUs / 1000 : 0);
+    int64_t rel = readUs > 0 ? readUs / 1000 : 0;
     if (rel < s_lastRel) rel = s_lastRel;
 
     // 記録の間隔が 1 秒以上: 間隔ごとに平均して、1 つのサンプルにする。
@@ -695,7 +710,7 @@ void devlogPush(int32_t raw, int32_t shift, float tempC, uint32_t batteryMv, int
         s_accRaw  += raw;
         s_accHpf  += hpf;
         s_accTemp += lroundf(tempC * 100.0f);
-        s_accRel  += rel;
+        s_accRel  += (uint64_t)rel;
         s_lastRel  = rel;
         return;
     }
@@ -806,7 +821,8 @@ void devlogBegin(HighPassFilter *hpf)
     esp_partition_read(s_part, STOP_OFFSET, &s_stop, sizeof(s_stop));
 
     // フレームをたどって、記録の終わりを探す
-    uint32_t off = DATA_START, count = 0, lastRel = 0;
+    uint32_t off = DATA_START, count = 0;
+    int64_t  lastRel = 0;
     uint8_t  h[FIFO_HDR];
     while (off + BOOT_FRAME <= s_part->size) {
         esp_partition_read(s_part, off, h, 8);
@@ -828,7 +844,7 @@ void devlogBegin(HighPassFilter *hpf)
                 pos += used;
             }
             if (bad) break;
-            lastRel = fifoRel(get32(h + 4), get16(h + 15), h[2]);
+            lastRel = fifoRel(relExtend(lastRel, get32(h + 4)), get16(h + 15), h[2]);
             count += h[2] + 1;
             off += FIFO_HDR + blen;
         } else if (h[0] == TAG_PACK) {
@@ -838,7 +854,8 @@ void devlogBegin(HighPassFilter *hpf)
             if (h[2] > PACK_MAX || blen > PACK_CODES_MAX || off + PACK_HDR + blen > s_part->size) break;
             uint8_t c[PACK_CODES_MAX];               // 最後のサンプルの rel を求める
             esp_partition_read(s_part, off + PACK_HDR, c, blen);
-            uint32_t rel = get32(h + 4), pos = 0;
+            int64_t  rel = relExtend(lastRel, get32(h + 4));
+            uint32_t pos = 0;
             int16_t  temp = 0;
             bool     bad = false;
             for (uint8_t i = 0; i < h[2]; i++) {
@@ -856,7 +873,7 @@ void devlogBegin(HighPassFilter *hpf)
             if (h[2] > MAX_DELTAS) break;
             const uint32_t len = FRAME_HDR + h[2] * 3;
             if (off + len > s_part->size) break;
-            lastRel = get32(h + 4);
+            lastRel = relExtend(lastRel, get32(h + 4));
             if (h[2] > 0) {                        // 最後のサンプルの rel を求める
                 uint8_t d[MAX_DELTAS * 3];
                 esp_partition_read(s_part, off + FRAME_HDR, d, h[2] * 3);
@@ -870,12 +887,12 @@ void devlogBegin(HighPassFilter *hpf)
             off += BATT_FRAME;
         } else if (h[0] == TAG_AVG) {
             if (off + AVG_FRAME > s_part->size) break;
-            lastRel = get32(h + 2);
+            lastRel = relExtend(lastRel, get32(h + 2));
             count += 1;
             off += AVG_FRAME;
         } else if (h[0] == TAG_AVGD) {
             if (off + AVGD_FRAME > s_part->size) break;
-            lastRel += (int8_t)h[2] + intervalOf(s_header);
+            lastRel += (int8_t)h[2] + (int64_t)intervalOf(s_header);
             count += 1;
             off += AVGD_FRAME;
         } else {
@@ -899,12 +916,12 @@ void devlogBegin(HighPassFilter *hpf)
         const esp_reset_reason_t why = esp_reset_reason();
         const bool timeOk = s_rtcMagic == (RTC_MAGIC ^ s_header.session) &&
                             why != ESP_RST_POWERON && why != ESP_RST_BROWNOUT &&
-                            nowEpochMs() - s_header.startEpochMs >= (int64_t)lastRel;
+                            nowEpochMs() - s_header.startEpochMs >= lastRel;
         if (timeOk && s_end + BOOT_FRAME <= s_part->size) {
             uint8_t b[BOOT_FRAME];
             b[0] = TAG_BOOT;
             b[1] = s_header.session;
-            put32(b + 2, nowRel());
+            put32(b + 2, (uint32_t)nowRel());
             writeFrame(b, BOOT_FRAME, 0);
             s_recording = true;
             Serial.printf("# log: recording resumed (%lu samples)\n", (unsigned long)s_count);
@@ -1033,7 +1050,7 @@ uint32_t devlogIntervalMs()
 //   temperature_C (6) , battery_mV (4) \r\n
 //   例: 2026-10-18 12:34:56.789,1792310863620,0000012345,1024.3348,06555743,-0000123,+27.34,2512
 // 版 2 の記録には電池電圧がないので、battery_mV は空欄にする (1 行 86 バイト)
-// elapsed_ms は uint32 の最大 (4294967295、約 49.7 日) が入る 10 桁にする
+// elapsed_ms は、最も長い記録 (30 秒間隔で約 84 日、約 72 億 ms) が入る 10 桁にする
 static const char  CSV_COLUMNS[] =
     "time,unix_ms,elapsed_ms,pressure_hPa,raw,hpf,temperature_C,battery_mV\r\n";
 static const size_t CSV_LINE_LEN    = 90;
@@ -1056,8 +1073,9 @@ struct CsvState {
     bool      pack = false;                // TAG_PACK のフレーム (符号は frame + PACK_HDR から)
     bool      fifo = false;                // TAG_FIFO のフレーム (符号は frame + FIFO_HDR から)
     uint32_t  pos = 0, blen = 0;           // TAG_PACK、TAG_FIFO: 次に読む符号の位置と、符号のバイト数
-    uint32_t  rel0 = 0, period = 0;        // TAG_FIFO: 先頭の時刻 [ms] と、間隔 [µs]
-    uint32_t  rel = 0;
+    int64_t   rel0 = 0;                    // TAG_FIFO: 先頭の時刻 [ms]
+    uint32_t  period = 0;                  // TAG_FIFO: 間隔 [µs]
+    int64_t   rel = 0;                     // 記録を始めてからの時間 [ms]
     int32_t   raw = 0, shift = 8;
     int16_t   temp100 = 0;
     bool      avg = false;                 // 平均したサンプル (TAG_AVG、TAG_AVGD)。変化量は avgHpf
@@ -1099,7 +1117,7 @@ static bool nextSample(CsvState *st)
             uint8_t f[AVG_FRAME];
             esp_partition_read(s_part, st->off, f, AVG_FRAME);
             st->off    += AVG_FRAME;
-            st->rel     = get32(f + 2);
+            st->rel     = relExtend(st->rel, get32(f + 2));
             st->raw     = (int32_t)get24(f + 6);
             st->temp100 = (int16_t)get16(f + 9);
             st->avgHpf  = ((int32_t)(get24(f + 11) << 8)) >> 8;   // 24 ビットの符号を広げる
@@ -1117,7 +1135,7 @@ static bool nextSample(CsvState *st)
             uint8_t f[AVGD_FRAME];
             esp_partition_read(s_part, st->off, f, AVGD_FRAME);
             st->off    += AVGD_FRAME;
-            st->rel    += (int8_t)f[2] + intervalOf(st->h);
+            st->rel    += (int8_t)f[2] + (int64_t)intervalOf(st->h);
             st->raw    += (int16_t)get16(f + 3);
             st->temp100 = (int16_t)(st->temp100 + (int8_t)f[5]);
             st->avgHpf  = (int16_t)get16(f + 6);
@@ -1143,7 +1161,7 @@ static bool nextSample(CsvState *st)
             st->fifo    = true;
             st->pos     = 0;
             st->shift   = st->frame[3];
-            st->rel0    = get32(st->frame + 4);
+            st->rel0    = relExtend(st->rel, get32(st->frame + 4));
             st->period  = get16(st->frame + 15);
             st->rel     = st->rel0;
             st->raw     = (int32_t)get24(st->frame + 8);
@@ -1166,7 +1184,7 @@ static bool nextSample(CsvState *st)
             st->fifo    = false;
             st->pos     = 0;
             st->shift   = st->frame[3];
-            st->rel     = get32(st->frame + 4);
+            st->rel     = relExtend(st->rel, get32(st->frame + 4));
             st->raw     = (int32_t)get24(st->frame + 8);
             st->temp100 = (int16_t)get16(st->frame + 11);
             st->idx     = 0;
@@ -1185,7 +1203,7 @@ static bool nextSample(CsvState *st)
         if (st->n) esp_partition_read(s_part, st->off + FRAME_HDR, st->frame + FRAME_HDR, st->n * 3);
         st->off    += len;
         st->shift   = st->frame[3];
-        st->rel     = get32(st->frame + 4);
+        st->rel     = relExtend(st->rel, get32(st->frame + 4));
         st->raw     = (int32_t)get24(st->frame + 8);
         st->temp100 = (int16_t)get16(st->frame + 11);
         st->idx     = 0;
@@ -1246,9 +1264,10 @@ static bool makeLine(CsvState *st)
 
     // 時刻: 開始時のスマホの時計 + 経過時間。停止時のスマホの時計があれば、ずれを直線で補正する
     int64_t unixMs = st->h.startEpochMs + st->rel;
-    if (st->stop.stopped == 0 && st->stop.stopPhoneMs > 0 && st->stop.stopRelMs > 0) {
-        const int64_t err = st->stop.stopPhoneMs - (st->h.startEpochMs + (int64_t)st->stop.stopRelMs);
-        unixMs += err * (int64_t)st->rel / (int64_t)st->stop.stopRelMs;
+    const int64_t stopRel = stopRelOf(st->stop);
+    if (st->stop.stopped == 0 && st->stop.stopPhoneMs > 0 && stopRel > 0) {
+        const int64_t err = st->stop.stopPhoneMs - (st->h.startEpochMs + stopRel);
+        unixMs += err * st->rel / stopRel;
     }
     const int64_t localMs = unixMs - (int64_t)st->h.tzMin * 60000;
     const int64_t sec     = localMs / 1000;
@@ -1269,8 +1288,8 @@ static bool makeLine(CsvState *st)
 
     const size_t cap = sizeof(st->line);
     int len = snprintf(st->line, cap,
-        "%s.%03d,%013lld,%010lu,%04ld.%04ld,%08ld,%c%07ld,%c%02d.%02d,",
-        st->dateStr, (int)(localMs % 1000), (long long)unixMs, (unsigned long)st->rel,
+        "%s.%03d,%013lld,%010lld,%04ld.%04ld,%08ld,%c%07ld,%c%02d.%02d,",
+        st->dateStr, (int)(localMs % 1000), (long long)unixMs, (long long)st->rel,
         (long)(p10k / 10000) % 10000, (long)(p10k % 10000), (long)st->raw,
         hpfC < 0 ? '-' : '+', (long)(hpfC < 0 ? -hpfC : hpfC),
         t100 < 0 ? '-' : '+', (int)((t100 < 0 ? -t100 : t100) / 100), (int)((t100 < 0 ? -t100 : t100) % 100));

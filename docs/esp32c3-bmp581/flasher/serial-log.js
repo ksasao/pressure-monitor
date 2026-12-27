@@ -4,7 +4,7 @@
 //
 // ポートを開いても、基板をリセットしないように、RTS と DTR を下ろす
 // (ESP32-C3 の USB では、RTS でリセット、DTR で BOOT を操作する)。
-import { binToCsv, binName } from "./logbin.js?v=20261227";
+import { binToCsv, binName } from "./logbin.js?v=20261227b";
 
 const $ = (id) => document.getElementById(id);
 const els = {
