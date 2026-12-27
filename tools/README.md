@@ -144,6 +144,8 @@ python tools/serial-command.py COM6 save --out C:/data
 
 基板の記録（`/log.bin` の形）から、基板の `/log.csv` と同じ内容の CSV を作ります。`serial-command.py save --bin` で残した `.bin` や、ブラウザで `http://192.168.4.1/log.bin` を開いて保存したファイルに使えます。計算は、表示ページの JavaScript（`monitor_page.cpp` の `binToCsv`）と同じで、記録の形式（版 2〜6）は [`devlog.h`](../firmware/esp32c3-bmp581/devlog.h) にあります。
 
+2026-12-22 までの版の基板から受け取った記録でも、`elapsed_ms` は 10 桁で出力します（基板の `/log.csv` では、8 桁の 99999999 が上限になります）。
+
 ```bash
 python tools/logbin.py log.bin
 python tools/logbin.py log.bin out.csv

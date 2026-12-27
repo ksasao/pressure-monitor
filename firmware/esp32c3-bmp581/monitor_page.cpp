@@ -328,11 +328,12 @@ document.getElementById('ioscopy').onclick=function(){
 function binToCsv(buf,progress){return new Promise(function(resolve,reject){
  var dv=new DataView(buf),u=new Uint8Array(buf);
  if(u.length<20||String.fromCharCode(u[0],u[1],u[2],u[3])!=='PMLB'||u[4]!==1){reject(new Error('形式が違います'));return;}
- var L=u[5],headLen=dv.getUint32(8,true),lines=dv.getUint32(12,true),end=dv.getUint32(16,true);
+ var headLen=dv.getUint32(8,true),lines=dv.getUint32(12,true),end=dv.getUint32(16,true);
  var B=20+headLen;                         // 記録 (フラッシュの先頭) の位置
  if(B+end>u.length||end<4096+64){reject(new Error('記録が途中で切れています'));return;}
  // ヘッダ (LogHeader) と、停止の情報 (StopInfo)
- var ver=u[B+4],ses=u[B+5],tz=dv.getInt16(B+6,true),start=Number(dv.getBigInt64(B+8,true));
+ // 行の長さは、このスクリプトで決める (古い版の基板の u[5] は、elapsed_ms が 8 桁のときの長さ)
+ var ver=u[B+4],L=ver>=3?90:86,ses=u[B+5],tz=dv.getInt16(B+6,true),start=Number(dv.getBigInt64(B+8,true));
  var iv=ver>=4?dv.getUint32(B+53,true):0;if(iv===0xFFFFFFFF)iv=0;
  var stopRel=dv.getUint32(B+68,true),stopPhone=Number(dv.getBigInt64(B+72,true));
  var corr=u[B+64]===0&&stopPhone>0&&stopRel>0,err=corr?stopPhone-(start+stopRel):0;
@@ -419,7 +420,7 @@ function binToCsv(buf,progress){return new Promise(function(resolve,reject){
    ds=z(t.getUTCFullYear(),4)+'-'+z(t.getUTCMonth()+1,2)+'-'+z(t.getUTCDate(),2)+' '
     +z(t.getUTCHours(),2)+':'+z(t.getUTCMinutes(),2)+':'+z(t.getUTCSeconds(),2);}
   var pk=Math.trunc((S.raw*25+8)/16),hc=clamp(h,9999999),tc=clamp(S.t,9999),ta=Math.abs(tc);
-  var s=ds+'.'+z(loc%1000,3)+','+z(unix,13)+','+z(S.rel>99999999?99999999:S.rel,8)+','
+  var s=ds+'.'+z(loc%1000,3)+','+z(unix,13)+','+z(S.rel,10)+','
    +z(Math.trunc(pk/10000)%10000,4)+'.'+z(pk%10000,4)+','+z(S.raw,8)+','
    +(hc<0?'-':'+')+z(Math.abs(hc),7)+','+(tc<0?'-':'+')+z(Math.trunc(ta/100),2)+'.'+z(ta%100,2)+',';
   if(ver>=3&&s.length<L+8)s+=z(S.bat>9999?9999:S.bat,4);   // 版 2 は空欄
@@ -495,11 +496,11 @@ dlA.onclick=function(){
  if(rec.count===0){alert('記録がありません。');return false;}
  if(isIOSCaptive){iosdlg.className='on';return false;}
  if(canFast){if(!fast.busy)saveFast();return false;}
- // 基板が CSV を作る。大きいときは、時間がかかることを先に知らせる (1 行 88 バイト、約 140KB/秒)。
+ // 基板が CSV を作る。大きいときは、時間がかかることを先に知らせる (1 行 90 バイト、約 140KB/秒)。
  // Android のログイン画面では、Chrome で開き直すと速く保存できることを案内する。Android は、
  // インターネットにつながらない Wi-Fi ではなく、モバイルデータ通信で 192.168.4.1 を開こうとするので、
  // モバイルデータ通信をオフにしてもらう
- var size=rec.count*88,min=Math.max(1,Math.round(size/140000/60));
+ var size=rec.count*90,min=Math.max(1,Math.round(size/140000/60));
  if(size>5*1048576){
   var msg=/; wv\)/.test(ua)
    ?'CSV は約 '+mb(size)+' MB で、この画面では保存に約 '+min+' 分かかります。\n\n'
