@@ -9,7 +9,7 @@
 | ファイル | 内容 |
 |---|---|
 | `data/NN_<駅名>.csv.gz` | 駅ごとの記録（gzip で圧縮した CSV）。`NN` は駅の番号 |
-| `stations.csv` | 駅の一覧（位置、設置環境、記録の期間、行数） |
+| `stations.csv` | 駅の一覧（位置、設置環境、ロッカーの場所と番号、記録の期間、行数） |
 | `checksums.sha256` | 各ファイルの SHA-256 |
 | `LICENSE` | CC0 1.0 の全文 |
 
@@ -34,6 +34,8 @@
 | `latitude`、`longitude` | 駅の代表点の緯度と経度。ロッカーの位置ではありません |
 | `gate` | 改札内または改札外 |
 | `location` | 地下、屋外などの区分。空欄は未確認 |
+| `locker_place` | ロッカーの場所（最寄りの改札や出口、目印） |
+| `locker_id` | ロッカーに表示されている番号。番号は駅ごとに付けられているため、異なる駅に同じ番号があります |
 | `board_version` | 基板の版 |
 | `start_jst`、`end_jst`、`rows` | 記録の最初と最後の時刻、行数 |
 | `max_interval_ms` | 隣り合う行の時刻の間隔の最大値 |
@@ -95,4 +97,4 @@ plt.savefig("pressure.png", dpi=150)
 
 Barometric pressure and temperature recorded simultaneously at about 1-second intervals (1-second averages) by 13 battery-powered BMP581 boards. One board was placed in a coin locker at each of 13 railway stations in Tokyo on 26–27 December 2026. All 13 records overlap from 2026-12-26 08:58:45 to 2026-12-27 17:08:21 JST (UTC+9).
 
-Pressure is in pascals and is not smoothed or offset-corrected. Constant differences between stations include both elevation and sensor bias. Temperature is that of the board inside the locker, not outdoor air. Coordinates are representative points of the stations, not locker positions. Released under CC0 1.0: no attribution is required.
+Pressure is in pascals and is not smoothed or offset-corrected. Constant differences between stations include both elevation and sensor bias. Temperature is that of the board inside the locker, not outdoor air. Coordinates are representative points of the stations, not locker positions; the place and number of each locker are given in `stations.csv` (in Japanese). Released under CC0 1.0: no attribution is required.
