@@ -67,7 +67,8 @@ def bin_to_csv(buf, progress=None):
     iv = struct.unpack_from('<I', u, B + 53)[0] if ver >= 4 else 0
     if iv == 0xFFFFFFFF:
         iv = 0
-    stop_rel, = struct.unpack_from('<I', u, B + 68)
+    hi, stop_rel = struct.unpack_from('<HI', u, B + 66)
+    stop_rel += (0 if hi == 0xFFFF else hi) << 32       # 上の 16 ビット (0xFFFF = 0)
     stop_phone, = struct.unpack_from('<q', u, B + 72)
     corr = u[B + 64] == 0 and stop_phone > 0 and stop_rel > 0
     err = stop_phone - (start + stop_rel) if corr else 0
@@ -93,6 +94,12 @@ def bin_to_csv(buf, progress=None):
     S = dict(off=4096, inF=False, n=0, idx=0, kind=0, pos=0, pe=0, rel=0, raw=0, sh=8, t=0, ah=0,
              avgHave=False, bat=0, r0=0, per=0)
 
+    def ext(v):
+        """記録の rel は下の 32 ビットだけなので、前の時刻に最も近い値に戻す (devlog.cpp の relExtend)"""
+        d = (v - S['rel']) & 0xFFFFFFFF
+        r = S['rel'] + (d - (1 << 32) if d & 0x80000000 else d)
+        return r + (1 << 32) if r < 0 else r
+
     def nxt():
         while not S['inF'] or S['idx'] > S['n']:
             S['inF'] = False
@@ -113,7 +120,7 @@ def bin_to_csv(buf, progress=None):
             if tag == 0xA7:                                     # 平均
                 if S['off'] + 14 > end:
                     return False
-                S['rel'], = struct.unpack_from('<I', u, o + 2)
+                S['rel'] = ext(struct.unpack_from('<I', u, o + 2)[0])
                 S['raw'] = u24(o + 6)
                 S['t'], = struct.unpack_from('<h', u, o + 9)
                 a = u24(o + 11)
@@ -125,7 +132,7 @@ def bin_to_csv(buf, progress=None):
                 if not S['avgHave'] or S['off'] + 8 > end:
                     return False
                 d_rel, d_raw, d_t, a = struct.unpack_from('<bhbh', u, o + 2)
-                S['rel'] = (S['rel'] + d_rel + iv) & 0xFFFFFFFF
+                S['rel'] += d_rel + iv
                 S['raw'] += d_raw
                 S['t'] = _i16(S['t'] + d_t)
                 S['ah'] = a
@@ -140,7 +147,7 @@ def bin_to_csv(buf, progress=None):
                 if S['n'] > 239 or fl > 733 or S['off'] + 17 + fl > end:
                     return False
                 S.update(kind=3, pos=o + 17, pe=o + 17 + fl, sh=u[o + 3], idx=0, inF=True)
-                S['r0'], = struct.unpack_from('<I', u, o + 4)
+                S['r0'] = ext(struct.unpack_from('<I', u, o + 4)[0])
                 S['per'], = struct.unpack_from('<H', u, o + 15)
                 S['rel'] = S['r0']
                 S['raw'] = u24(o + 8)
@@ -155,7 +162,7 @@ def bin_to_csv(buf, progress=None):
                 if S['n'] > 119 or bl > 484 or S['off'] + 15 + bl > end:
                     return False
                 S.update(kind=1, pos=o + 15, pe=o + 15 + bl, sh=u[o + 3], idx=0, inF=True)
-                S['rel'], = struct.unpack_from('<I', u, o + 4)
+                S['rel'] = ext(struct.unpack_from('<I', u, o + 4)[0])
                 S['raw'] = u24(o + 8)
                 S['t'], = struct.unpack_from('<h', u, o + 11)
                 S['off'] += 15 + bl
@@ -169,7 +176,7 @@ def bin_to_csv(buf, progress=None):
             if S['off'] + ln > end:
                 return False
             S.update(kind=0, pos=o + 13, sh=u[o + 3], idx=0, inF=True)
-            S['rel'], = struct.unpack_from('<I', u, o + 4)
+            S['rel'] = ext(struct.unpack_from('<I', u, o + 4)[0])
             S['raw'] = u24(o + 8)
             S['t'], = struct.unpack_from('<h', u, o + 11)
             S['off'] += ln
@@ -200,7 +207,7 @@ def bin_to_csv(buf, progress=None):
                     p += 3
                 else:
                     return False
-                S['rel'] = (S['r0'] + (S['idx'] * S['per'] + 500) // 1000) & 0xFFFFFFFF
+                S['rel'] = S['r0'] + (S['idx'] * S['per'] + 500) // 1000
             else:
                 if c < 0x80:
                     dt, d = 33, (c - 128 if c & 0x40 else c)
@@ -219,11 +226,11 @@ def bin_to_csv(buf, progress=None):
                     p += 4
                 else:
                     return False
-                S['rel'] = (S['rel'] + dt) & 0xFFFFFFFF
+                S['rel'] += dt
             S['pos'] = p
             S['raw'] += d
         elif S['idx'] > 0:
-            S['rel'] = (S['rel'] + u[S['pos']]) & 0xFFFFFFFF
+            S['rel'] += u[S['pos']]
             S['raw'] += struct.unpack_from('<h', u, S['pos'] + 1)[0]
             S['pos'] += 3
         S['idx'] += 1
