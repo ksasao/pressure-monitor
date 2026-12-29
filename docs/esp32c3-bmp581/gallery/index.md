@@ -271,6 +271,29 @@ document.querySelectorAll('.pm-video').forEach(function (box) {
 - 向きと速さが有意に求まらない時間帯は、矢印を表示せず、棒を白抜きにしています
 - 流れる線は模式図です。流れる速さは求めた速さに比例しますが、線の間隔に意味はありません
 
+### 速さの異なる 4 つの例
+
+気圧の変化が進む速さは、時間帯によって大きく異なります。駅どうしの一致が明瞭な時間帯から、速さの異なる 4 つの例を示します。
+
+<a href="../../assets/images/esp32c3-bmp581/gallery/tokyo13-speed-10ms.gif"><img src="../../assets/images/esp32c3-bmp581/gallery/tokyo13-speed-10ms.gif" alt="12-26 21:40〜23:10 に約 10 m/sで進んだ気圧の変化を、各駅の点の色で示したアニメーション" width="360" loading="lazy"></a>
+<a href="../../assets/images/esp32c3-bmp581/gallery/tokyo13-speed-20ms.gif"><img src="../../assets/images/esp32c3-bmp581/gallery/tokyo13-speed-20ms.gif" alt="12-27 06:40〜08:10 に約 20 m/sで進んだ気圧の変化を、各駅の点の色で示したアニメーション" width="360" loading="lazy"></a>
+<a href="../../assets/images/esp32c3-bmp581/gallery/tokyo13-speed-60ms.gif"><img src="../../assets/images/esp32c3-bmp581/gallery/tokyo13-speed-60ms.gif" alt="12-26 11:10〜12:40 に約 59 m/sで進んだ気圧の変化を、各駅の点の色で示したアニメーション" width="360" loading="lazy"></a>
+<a href="../../assets/images/esp32c3-bmp581/gallery/tokyo13-speed-90ms.gif"><img src="../../assets/images/esp32c3-bmp581/gallery/tokyo13-speed-90ms.gif" alt="12-27 03:40〜04:40 に約 88 m/sで進んだ気圧の変化を、各駅の点の色で示したアニメーション" width="360" loading="lazy"></a>
+
+| 時間帯 | 来る方角 | 速さ | 抽出した周期 | 色の範囲 |
+|---|---|---|---|---|
+| 12-26 21:40〜23:10 | 南（方位 197°） | 約 10 m/s | 5〜30 分 | ±10 Pa |
+| 12-27 06:40〜08:10 | 北西（321°） | 約 20 m/s | 5〜30 分 | ±7 Pa |
+| 12-26 11:10〜12:40 | 西南西（242°） | 約 59 m/s | 5〜30 分 | ±20 Pa |
+| 12-27 03:40〜04:40 | 西南西（255°） | 約 88 m/s | 3〜10 分 | ±2 Pa |
+
+- 点の色は、各駅の気圧から上記の周期の成分を抽出した値です。青は高い、オレンジは低いことを表します。色の範囲は例ごとに異なります
+- 下の帯は、各駅の変化を、変化が来る側から順に並べたものです。縞の傾きが大きいほど、遅く進んだことを示します
+- 4 つとも実際の約 330 倍の速さで再生しているため、進む速さを見比べられます
+- どの 1 駅を除いて計算しても、速さの変化は 10 % 以内です
+- 約 10 m/s の例は、速さを求める区間の取り方によって、約 8〜15 m/s の範囲で変わります
+- 4 つの変化の原因は、いずれも確定していません
+
 ### 音速に近い速さで伝わった弱い変化（候補）
 
 <a href="../../assets/images/esp32c3-bmp581/gallery/tokyo13-sound-speed-candidate.gif"><img src="../../assets/images/esp32c3-bmp581/gallery/tokyo13-sound-speed-candidate.gif" alt="音速に近い速さで伝わった弱い気圧の変化の候補を、各駅の点の色で示したアニメーション" width="480" loading="lazy"></a>
