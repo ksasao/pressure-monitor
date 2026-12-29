@@ -207,6 +207,22 @@ document.querySelectorAll('.pm-video').forEach(function (box) {
 | 時刻 | 記録の開始時と停止時に、スマートフォンの時計に合わせて補正 |
 | 電源 | 単三電池 2 本 |
 
+### 全期間の気圧と温度
+
+[![13 か所の気圧の変化（全期間）](../../assets/images/esp32c3-bmp581/gallery/tokyo13-pressure.webp)](../../assets/images/esp32c3-bmp581/gallery/tokyo13-pressure.webp)
+
+13 台の全期間の気圧の変化を、1 分平均で示したものです。見やすくするため、駅ごとに 13 台がそろう期間の平均を引き、上から測定開始順に 1 hPa ずつ下にずらしています。縦軸の値は実際の気圧ではなく、線どうしの上下は気圧の高低を示しません。
+
+- 13 か所の気圧は、ほぼ同じ形で変化しています（1 分平均の駅どうしの相関係数は、12-26 10:30 以降で 0.996 以上）
+- 恵比寿と北千住の冒頭の急な変化は、基板をロッカーに入れる前の移動によるものと考えられます
+
+[![13 か所のロッカー内の温度（全期間）](../../assets/images/esp32c3-bmp581/gallery/tokyo13-temperature.webp)](../../assets/images/esp32c3-bmp581/gallery/tokyo13-temperature.webp)
+
+同じ期間の温度を、1 分平均で示したものです。値の調整はしていません。ロッカーの中にある基板の温度で、外気温ではありません。
+
+- 冒頭の低下は、設置した基板が周囲の温度になじむ過程です
+- 設置後の温度は駅によって異なり、屋外の小岩では 12-27 の朝に約 1.9 °C まで下がりました。地下 1 階の新宿は、設置から約 1.5 時間以降、約 12〜18 °C で推移しています
+
 ### 気象庁の東京の気圧との比較
 
 [![飯田橋の基板と気象庁 東京の気圧の比較と、各駅の差の大きさ](../../assets/images/esp32c3-bmp581/gallery/tokyo13-vs-jma.webp)](../../assets/images/esp32c3-bmp581/gallery/tokyo13-vs-jma.webp)
