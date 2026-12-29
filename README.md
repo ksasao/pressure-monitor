@@ -34,6 +34,8 @@ pressure-monitor/
 │   ├── esp32c3-bmp581/
 │   │   └── flasher/           ブラウザの書き込みツールと、リリースしたバイナリ
 │   └── assets/images/
+├── datasets/                  この基板で計測したデータ (自由に利用可能)
+│   └── 2026-12-26-tokyo-13-stations/   東京都内の 13 か所の駅での気圧と温度の同時計測
 ├── tools/                     リリースと試験のスクリプト (tools/README.md)
 ├── RELEASING.md               ファームウェアのリリース手順
 ├── LICENSE
@@ -66,3 +68,5 @@ pressure-monitor/
 ## ライセンス
 
 [Apache License 2.0](LICENSE)
+
+ただし、`datasets/` の計測データには、各データセットのフォルダにある `LICENSE` を適用します。
