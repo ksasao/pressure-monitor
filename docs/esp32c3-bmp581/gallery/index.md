@@ -338,9 +338,9 @@ document.querySelectorAll('.pm-video').forEach(function (box) {
 
 ### 全期間の変化を重ね合わせた動画
 
-<video src="../../assets/images/esp32c3-bmp581/gallery/tokyo13-waves-overlay.mp4" poster="../../assets/images/esp32c3-bmp581/gallery/tokyo13-waves-overlay.webp" controls muted playsinline preload="none" width="100%" aria-label="12-26 10 時から 12-27 17 時までに東京を伝わった気圧の変化を、地図上の線と各駅の点の色で重ね合わせた動画"></video>
+<video src="../../assets/images/esp32c3-bmp581/gallery/tokyo13-waves-overlay.mp4" poster="../../assets/images/esp32c3-bmp581/gallery/tokyo13-waves-overlay.webp" controls muted playsinline preload="none" width="100%" aria-label="12-26 10 時から 12-27 17 時までに東京を伝わった気圧の変化を、地理院地図を背景に、線と各駅の点の色で重ね合わせた動画"></video>
 
-12-26 10:00 から 12-27 17:00 までの全期間について、見つかった変化を地図上に重ね合わせた動画です（3 分 6 秒、約 10 MB）。実際の 600 倍の速さで再生します。動画の中では、伝わる変化を「波」と表記しています。
+12-26 10:00 から 12-27 17:00 までの全期間について、見つかった変化を地図上に重ね合わせた動画です（3 分 6 秒、約 15 MB）。実際の 600 倍の速さで再生します。動画の中では、伝わる変化を「波」と表記しています。
 
 | 表示 | 内容 |
 |---|---|
@@ -355,6 +355,8 @@ document.querySelectorAll('.pm-video').forEach(function (box) {
 - 偽のデータとの比較で有意であり、前後の区間でも続いた波だけを描いています。該当する波がない時間帯は「はっきりした波なし」と表示します
 - 向きと速さは区間ごとに求め直しているため、前項までの値と少し異なる時間帯があります
 - 音速に近い変化（次項、候補）は、動画では数コマで通過するため、線では描かず、文字とグラフで示しています
+
+背景の地図は、[地理院タイル（淡色地図、国土地理院）](https://maps.gsi.go.jp/development/ichiran.html)の色を薄くし、波の線、駅の点と名称などを追記して作成したものです。計測データに適用している CC0 1.0 は、背景の地図には適用されません。
 
 ### 音速に近い速さで伝わった弱い変化（候補）
 
